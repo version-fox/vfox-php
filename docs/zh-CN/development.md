@@ -47,7 +47,7 @@ vfox 会加载 `metadata.lua`，在某个命令需要时调用对应的 hook，�
 - 未知版本会被按名字拒绝：`PHP version not found: <version>`。端到端套件会检查这条消息。
 - 某个平台没有任何构建时，`lib/releases.lua` 会报 `No PHP releases found for <os>/<arch>`，Windows on ARM 就是这样报错的。
 - Windows 列表中每个发布版本都有 TS 和 NTS 两项。TS 排在前面，所以版本系列选的是 TS，`latest` 也是 TS。
-- 在 Windows 上，vfox 1.0.13 及以后的版本把 `os.execute` 和 `io.popen` 的命令交给 `cmd /d /c <命令>`，mise 则交给 `cmd /s /c "<命令>"`。`cmd.exe` 会去掉以引号开头的命令行的第一个和最后一个引号，所以两者对这样的命令行解读不同。命令要以单词开头，如 `call "<批处理文件>"`，不要以带引号的路径开头。
+- 在 Windows 上，vfox 1.0.13 及以后的版本把 `os.execute` 和 `io.popen` 的命令交给 `cmd /d /c <命令>`，mise 则交给 `cmd /s /c "<命令>"`。`cmd.exe` 会去掉以引号开头的命令行的第一个和最后一个引号，所以两者对这样的命令行解读不同。命令要以单词开头，如 `call "<批处理文件>"`，不要以带引号的路径开头。在 Windows 上用 vfox 1.1.0 和 mise 2026.12.4 实测：`""<路径>""` 在 mise 下路径含空格时失败（`'""C:\dir' is not recognized`），不含空格时批处理虽能运行，但里面的 `%~dp0` 是错的；`"<路径>"` 在 vfox 下路径含括号或 `&` 时失败；`call "<路径>"` 在两者下、试过的每个目录里都能运行批处理，并带回它的退出码。
 - mise 的 `http.get` 以 UTF-8 解码并返回文本，会改写每个不是有效 UTF-8 的字节。可执行文件要用 `http.download_file` 下载，它按字节原样写入：下载失败时 vfox 返回原因，mise 则抛出错误。mise 在 Windows 上的 Lua 在模式里没有 `b` 时以文本模式打开文件，这会把每个 LF 变成 CRLF，所以要做哈希或要运行的文件都用 `util.write_binary_file` 写入。
 - `PreUse` 返回已安装的名字；没有匹配时返回用户写的版本。返回 nil 就会交给 vfox 对所有已安装名字做前缀匹配，那样 `8.4` 可能选中 `-zts` 构建。
 
