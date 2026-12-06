@@ -22,7 +22,7 @@ sudo apt-get install --assume-yes autoconf bison build-essential ca-certificates
     re2c zip zlib1g-dev libgmp-dev libsodium-dev
 ```
 
-编译之前，插件会先检查系统上的构建依赖：编译器、`make`、`autoconf`、`pkg-config` 和 `curl`，以及 configure 选项所用的库。缺少任何一项，安装会立即停止。消息会列出每个缺失的项目，以及提供它的 Debian 或 Ubuntu 软件包：
+编译之前，插件会先检查系统上的构建依赖：编译器、`make`、`autoconf` 和 `pkg-config`，以及 configure 选项所用的库。缺少任何一项，安装会立即停止。消息会列出每个缺失的项目，以及提供它的 Debian 或 Ubuntu 软件包：
 
 ```text
 ERROR: PHP cannot be built, because these build dependencies are missing. Nothing was compiled:
@@ -57,9 +57,9 @@ PHP 8.1 及更新的版本使用 `openssl@3` 编译。PHP 7.x 和 8.0 需要 Ope
 
 ## Windows
 
-Windows 不需要编译器。这些构建会加载 Microsoft Visual C++ 2015-2022 Redistributable，缺少时安装会把它补装上。插件从 windows.php.net 解压构建，然后：
+Windows 不需要编译器。这些构建会加载 Microsoft Visual C++ v14 Redistributable（2015-2026），缺少或版本过旧时安装会把它补装上。插件从 windows.php.net 解压构建，然后：
 
-- 注册表中没有记录 Redistributable 时，就安装它。插件从 [Microsoft](https://aka.ms/vs/17/release/vc_redist.x64.exe) 下载 x64 版（x86 版 PHP 则下载 `vc_redist.x86.exe`），核对它确由 Microsoft 签名，然后静默运行。安装程序需要管理员权限，所以 Windows 会先询问是否允许。如果下载或安装失败，安装停止，并给出可以自行安装该构建的链接；
+- 注册表中没有记录 Redistributable，或记录的版本比构建 `php.exe` 的 Visual C++ 工具集更旧时，就安装它。PHP 8.6 由 Visual Studio 2026 构建，需要 14.51 或更新的运行库，Visual Studio 2022 的运行库（14.44）对它来说太旧。插件从 [Microsoft](https://aka.ms/vc14/vc_redist.x64.exe) 下载最新的 x64 版（x86 版 PHP 则下载 `vc_redist.x86.exe`），核对它确由 Microsoft 签名，然后静默运行。安装程序需要管理员权限，所以 Windows 会先询问是否允许。如果下载或安装失败，安装停止，并给出可以自行安装该构建的链接；
 - 运行一次 `php.exe`。如果它无法启动，安装在此停止，并说明如何修复 Redistributable，在此之前不会写入 `php.ini`，也不会下载 Composer；
 - 在 `php.exe` 旁边写入 `php.ini`，内容来自 `php.ini-development`。它把 `extension_dir` 设为绝对路径的 `ext` 目录，并启用 `openssl`，让 Composer 能通过 HTTPS 下载包；
 - 从 getcomposer.org 下载 Composer 的安装器，并与 Composer 公布的 sha384 核对。两者不一致时，安装停止，Composer 不会被安装。核对由 PHP 完成，此时 PHP 已经就位；
