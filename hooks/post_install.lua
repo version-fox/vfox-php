@@ -217,7 +217,9 @@ function InstallComposerForWin(path)
     -- The sha384 that Composer publishes, as lib/php_build.lua checks it on Linux and macOS.
     local expected = (fetch_or_fail("https://composer.github.io/installer.sig"):gsub("%s", ""))
     local setup = path .. "\\composer-setup.php"
-    _, err = util.write_file(setup, installer)
+    -- The hash is taken of the file, so its bytes are written exactly as downloaded. A text-mode
+    -- write turns every LF into CRLF on Windows, in the Lua that mise runs, and the hash check fails.
+    _, err = util.write_binary_file(setup, installer)
     if err ~= nil then
         error(err)
     end

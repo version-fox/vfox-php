@@ -16,6 +16,9 @@ package.path = "./lib/?.lua;" .. package.path
 PLUGIN = {}
 RUNTIME = { osType = "windows" }
 local util = require("util")
+-- The writers of util, before the fakes below replace them: the text-mode test at the end of
+-- the file runs them on an io.open that translates line breaks as Windows does.
+local real_write_file, real_write_binary_file = util.write_file, util.write_binary_file
 
 -- The fakes and the test share one table, and only its fields change: the
 -- Lua runtime used here does not see a local that a function has rebound.
@@ -45,6 +48,9 @@ local function reset(overrides)
     -- The batch file writes the exit status; false means it wrote nothing.
     S.redist_status_file = true
     S.sig = { status_code = 200, body = "  ABCDEF\n" }
+    -- What getcomposer.org serves as the installer, and, when set, what the hash check answers.
+    S.installer_body = "composer installer"
+    S.verify = nil
     for key, value in pairs(overrides or {}) do
         S[key] = value
     end
@@ -92,7 +98,7 @@ package.preload.http = function()
             if args.url:find("^https://aka%.ms/") then
                 return S.redist_resp
             end
-            return { status_code = 200, body = "composer installer" }
+            return { status_code = 200, body = S.installer_body }
         end,
     }
 end
@@ -112,6 +118,9 @@ os.execute = function(command)
         return S.redist_exit == 0 and 0 or 1
     end
     if command:find("composer_verify.bat", 1, true) then
+        if S.verify then
+            return S.verify()
+        end
         return S.verify_exit
     end
     return 0
@@ -161,6 +170,10 @@ assert(ini:find("\nextension=php_openssl.dll\n", 1, true), ini)
 assert(#S.urls == 2, "the runtime is not downloaded when it is recorded")
 assert(S.urls[1] == "https://getcomposer.org/installer", S.urls[1])
 assert(S.urls[2] == "https://composer.github.io/installer.sig", S.urls[2])
+-- PHP hashes the installer on disk, so it is written as the bytes that were downloaded, and
+-- never through the text writer, which turns every LF into CRLF on Windows.
+assert(S.binary[path .. "\\composer-setup.php"] == "composer installer", "the installer must be written as its bytes")
+assert(S.files[path .. "\\composer-setup.php"] == nil, "the Composer installer must not go through the text writer")
 -- The signature is trimmed, and PHP compares it with the installer's sha384.
 local verify = assert(S.files[path .. "\\composer_verify.bat"])
 assert(verify:find("=== 'ABCDEF'", 1, true), verify)
@@ -334,3 +347,48 @@ assert(S.urls[1] == "https://aka.ms/vs/17/release/vc_redist.x86.exe", S.urls[1])
 assert(S.binary[path .. "\\vc_redist.x86.exe"] ~= nil, "the x86 installer is the one written")
 RUNTIME.archType = nil
 print("Windows installs the x86 Redistributable for x86 builds")
+
+-- Lua on Windows opens a file in text mode unless its mode holds a "b", and a text-mode write
+-- turns every LF into CRLF. mise runs plugins on that Lua. vfox runs them on gopher-lua, which
+-- writes the bytes as they are, so the text writer of util looked right there. PHP hashes the
+-- Composer installer on disk, and Composer publishes the sha384 of the installer as served, so
+-- the file must hold the downloaded bytes. Here the real writers of util run on an io.open that
+-- translates like Windows, and the hash check compares the file with the download. The hash
+-- itself is PHP's: the check compares the bytes, which is what the hash stands for.
+local disk = {}
+local plain_open = io.open
+io.open = function(filename, mode)
+    mode = mode or "r"
+    if mode:sub(1, 1) == "r" then
+        return nil
+    end
+    local translate = not mode:find("b", 1, true)
+    local pieces = {}
+    local file = {}
+    function file:write(data)
+        if translate then
+            data = data:gsub("\n", "\r\n")
+        end
+        table.insert(pieces, data)
+        return self
+    end
+    function file:close()
+        disk[filename] = table.concat(pieces)
+        return true
+    end
+    return file
+end
+util.write_file, util.write_binary_file = real_write_file, real_write_binary_file
+local setup = path .. "\\composer-setup.php"
+reset({
+    installer_body = "<?php\necho 'Composer';\n",
+    verify = function()
+        return disk[setup] == S.installer_body and 0 or 1
+    end,
+})
+post_install(path)
+assert(disk[setup] == "<?php\necho 'Composer';\n", "the installer on disk is the download, with no CR added")
+-- The bat files are text, and a text-mode write is what they should get: cmd.exe reads CRLF.
+assert(disk[path .. "\\composer_install.bat"] ~= nil, "the batch files are written too")
+io.open = plain_open
+print("Windows writes the Composer installer as the bytes that were downloaded")
