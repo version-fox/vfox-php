@@ -38,7 +38,7 @@ end
 -- headers, and the gmp and sodium libraries.
 local function fresh(overrides)
     local defaults = {
-        tools = set_of({ "cc", "make", "autoconf", "pkg-config", "curl" }),
+        tools = set_of({ "cc", "make", "autoconf", "pkg-config" }),
         pkgs = set_of({
             "zlib",
             "libxml-2.0",
@@ -644,13 +644,19 @@ print("missing gmp and sodium are reported and left out")
 fresh()
 local missing, packages = php_build.missing_dependencies(false)
 assert(#missing == 0 and #packages == 0, "a full Linux has every dependency")
-fresh({ tools = set_of({ "make", "pkg-config", "curl" }) })
+-- The Composer installer and its signature come through vfox's http module, so the curl program
+-- is not a build dependency. A Linux without it, such as a minimal container, builds PHP as well.
+assert(not H.tools["curl"], "the fake Linux has no curl program")
+for _, requirement in ipairs({ "cc", "make", "autoconf", "pkg-config" }) do
+    assert(H.tools[requirement], requirement .. " is part of the fake Linux")
+end
+fresh({ tools = set_of({ "make", "pkg-config" }) })
 missing, packages = php_build.missing_dependencies(false)
 assert(#missing == 2 and missing[1].name == "cc" and missing[2].name == "autoconf", #missing)
 assert(missing[1].need == "a C compiler" and missing[2].need == "buildconf", missing[1].need)
 assert(#packages == 2 and packages[1] == "build-essential" and packages[2] == "autoconf", table.concat(packages, " "))
 -- Two tools from one package are reported with one package.
-fresh({ tools = set_of({ "autoconf", "pkg-config", "curl" }) })
+fresh({ tools = set_of({ "autoconf", "pkg-config" }) })
 missing, packages = php_build.missing_dependencies(false)
 assert(#missing == 2 and #packages == 1 and packages[1] == "build-essential", table.concat(packages, " "))
 -- With PHP_CONFIGURE_OPTIONS set, the headers and libxslt of the platform options are not needed.
@@ -766,7 +772,7 @@ end, "HTTP 503")
 print("Composer refuses an installer that does not match its published sha384")
 
 -- 14. Missing dependencies stop the install before anything is moved or compiled.
-fresh({ tools = set_of({ "make", "pkg-config", "curl" }) })
+fresh({ tools = set_of({ "make", "pkg-config" }) })
 local message = fails(function()
     php_build.install(plain, "8.5.12", false)
 end, "ERROR: PHP cannot be built")
