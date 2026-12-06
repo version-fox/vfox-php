@@ -81,7 +81,7 @@ go test -v -timeout 55m -run TestE2E .\windows
 
 在 Linux 上，另外还有一次运行使用含空格的 `VFOX_HOME`（`/root/vfox home`），并且构建时关闭了 PCRE JIT。它执行与其他运行相同的检查，还会检查安装路径是否链接到不含空格的构建目录，以及 `vfox uninstall` 是否同时删除了链接和构建目录。这次运行还会把 PHP 复制到 `/opt/php-system`，卸载 vfox 自己的副本，并检查 `vfox link --detect -y php` 能否链接这份副本、vfox 能否运行它，以及卸载链接后副本是否仍在原处。Windows 套件对每个 PHP 版本做同样的事，使用的是 `C:\php-system` 中的 TS 构建。
 
-在 Windows 上，另外还有一个容器会先用 Microsoft 的安装程序装上 Visual Studio 2022 的 Visual C++ 运行库（14.44）。这是用更早版本的插件装过 PHP 的人机器上的运行库（当时是插件装的它），而 PHP 8.6 由 14.51 构建，用它无法启动。这次运行检查：注册表是否用插件所读的 `Installed` 和 `Minor` 值记录了该运行库；`vfox install php@latest` 是否判定它太旧并在其上安装最新版（安装的输出中会显示助手脚本）；之后注册表是否记录了更新的运行库；PHP 能否启动并通过第 6 步的检查。其他运行都从没有运行库开始，所以从不读取已记录的运行库。
+在 Windows 上，另外还有一个容器会先用 Microsoft 的安装程序装上 Visual Studio 2022 的 Visual C++ 运行库（14.44）。更早版本的插件在没有运行库的机器上装的就是这个运行库。PHP 8.6 由 14.51 构建，用它无法启动。这次运行检查：注册表是否用插件所读的 `Installed` 和 `Minor` 值记录了该运行库；`vfox install php@latest` 是否判定它太旧并在其上安装最新版（安装的输出中会显示助手脚本）；之后注册表是否记录了更新的运行库；PHP 能否启动并通过第 6 步的检查。其他运行都从没有运行库开始，所以从不读取已记录的运行库。
 
 ## 本地检查
 

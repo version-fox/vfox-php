@@ -9,7 +9,7 @@
 - Windows：Composer 安装器现在按下载到的原始字节写入磁盘。此前它以文本模式写入，在 mise 于 Windows 上运行的 Lua 中，这会把每个 LF 变成 CRLF，使它的 sha384 对不上，安装因 `The Composer installer does not match the sha384 that Composer publishes` 而停止（[#41](https://github.com/version-fox/vfox-php/issues/41)）。
 - Windows：除了注册表中没有记录运行库之外，注册表中记录的 Visual C++ v14 Redistributable 比构建 `php.exe` 的 Visual C++ 工具集更旧时，安装也会补装它。PHP 8.6 由 Visual Studio 2026（工具集 14.51）构建，而插件从 `aka.ms/vs/17` 安装的是 Visual Studio 2022 的运行库（14.44），所以 PHP 8.6 的 `php.exe` 无法启动，`vfox install php@latest` 因 `php.exe does not start` 而失败。现在插件从 `https://aka.ms/vc14/vc_redist.x64.exe`（x86 版 PHP 用 `vc_redist.x86.exe`）下载最新的 v14 Redistributable，这也是 windows.php.net 给出的链接。工具集取自 `php.exe` 的 PE 头中的链接器版本；读不到它或注册表中的版本时，安装照旧进行。
 - Windows：运行库的安装器改用 `http.download_file` 下载，它按字节原样写入文件。`http.get` 返回的是文本，mise 会按 UTF-8 解码，这会改写可执行文件中每个不是有效 UTF-8 的字节，安装器因此永远无法通过签名核对。没有 `http.download_file` 的 0.4.0 之前的 vfox 仍然使用 `http.get`。下载失败的错误信息现在会说明失败的原因。
-- Windows：安装过程中的批处理文件改用 `call "<路径>"` 启动。vfox 用 `cmd /d /c` 运行命令，mise 用 `cmd /s /c "..."`，所以以引号开头的命令行在两者中的解析并不一致。
+- Windows：安装过程中的批处理文件改用 `call "<路径>"` 启动。vfox（1.0.13 及以后）用 `cmd /d /c` 运行命令，mise 用 `cmd /s /c "..."`，所以以引号开头的命令行在两者中的解析并不一致。
 - Windows：无法写入 `composer.bat` 时安装会失败，与写入其他文件失败时一样，不再在没有 `composer` 命令的情况下结束。
 - Linux 和 macOS：PHP 5.3 到 5.5 中最旧的发布版本（5.3.2 到 5.3.26、5.4.0 到 5.4.21 以及 5.5.0 到 5.5.4）改从 `museum.php.net` 下载。`www.php.net/distributions` 没有它们，所以 `vfox search` 列出的这 52 个版本在 `vfox install` 时都会得到 404。php.net 为这些版本公布的是 md5 而不是 sha256，vfox 用它校验下载的文件。
 - Linux：构建不再要求系统有 `curl` 程序。构建改用 Lua 之后，Composer 的安装器由 vfox 的 HTTP 模块下载，所以没有 `curl` 的系统会被无谓地拒绝。
