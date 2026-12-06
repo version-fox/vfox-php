@@ -110,6 +110,43 @@ assert(zts.version == "8.4.2-zts", zts.version)
 assert(zts.url == install.url and zts.sha256 == install.sha256, zts.url)
 -- The ZTS entry is a copy: the release in the list keeps its plain name.
 assert(PLUGIN:PreInstall({ version = "8.4" }).version == "8.4.2")
+-- php.net lists its oldest releases of PHP 5.3 to 5.5 (5.3.2 to 5.3.26, 5.4.0 to 5.4.21 and 5.5.0
+-- to 5.5.4) with an md5 and no sha256, and only museum.php.net has them, in a folder for each
+-- major version: www.php.net/distributions answers 404 for them. A release with a sha256 is still downloaded from /distributions/.
+local index5 = "https://www.php.net/releases/index.php?json&max=10000&version=5"
+responses[index5] = {
+    ["5.4.0"] = { source = { { filename = "php-5.4.0.tar.gz", md5 = string.rep("c", 32) } } },
+    ["5.3.2"] = {
+        source = {
+            { filename = "php-5.3.2.tar.bz2", md5 = string.rep("d", 32) },
+            { filename = "php-5.3.2.tar.gz", md5 = string.rep("e", 32) },
+        },
+    },
+    ["5.6.40"] = { source = { { filename = "php-5.6.40.tar.gz", sha256 = string.rep("f", 64) } } },
+    -- No checksum at all: there is nothing that says it left /distributions/.
+    ["5.6.39"] = { source = { { filename = "php-5.6.39.tar.gz" } } },
+    -- A sha256 says that the release is in /distributions/, whatever else the index lists.
+    ["5.6.38"] = {
+        source = { { filename = "php-5.6.38.tar.gz", md5 = string.rep("b", 32), sha256 = string.rep("9", 64) } },
+    },
+}
+local old = PLUGIN:PreInstall({ version = "5.4.0" })
+assert(old.url == "https://museum.php.net/php5/php-5.4.0.tar.gz", old.url)
+assert(old.md5 == string.rep("c", 32) and old.sha256 == nil, "the museum release is checked by its md5")
+assert(PLUGIN:PreInstall({ version = "5.3.2" }).url == "https://museum.php.net/php5/php-5.3.2.tar.gz")
+local recent = PLUGIN:PreInstall({ version = "5.6.40" })
+assert(recent.url == "https://www.php.net/distributions/php-5.6.40.tar.gz", recent.url)
+assert(recent.sha256 == string.rep("f", 64), "a release with a sha256 is checked by it")
+assert(PLUGIN:PreInstall({ version = "5.6.39" }).url == "https://www.php.net/distributions/php-5.6.39.tar.gz")
+local both = PLUGIN:PreInstall({ version = "5.6.38" })
+assert(both.url == "https://www.php.net/distributions/php-5.6.38.tar.gz", both.url)
+assert(PLUGIN:PreInstall({ version = "8.4" }).url == "https://www.php.net/distributions/php-8.4.2.tar.gz")
+-- The museum folder is the major version of the release. No 7.x release is like this today: the
+-- entry is made up, to show where the folder comes from.
+local index7 = "https://www.php.net/releases/index.php?json&max=10000&version=7"
+responses[index7] = { ["7.0.0"] = { source = { { filename = "php-7.0.0.tar.gz", md5 = string.rep("a", 32) } } } }
+assert(PLUGIN:PreInstall({ version = "7.0.0" }).url == "https://museum.php.net/php7/php-7.0.0.tar.gz")
+responses[index5], responses[index7] = {}, {}
 local function fails(fn, expected)
     local ok, err = pcall(fn)
     assert(not ok and tostring(err):find(expected, 1, true), tostring(err))

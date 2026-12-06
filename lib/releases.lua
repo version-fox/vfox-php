@@ -88,6 +88,18 @@ local function windows()
     return sort(result)
 end
 
+-- Where a source tarball is downloaded from. php.net serves its releases from /distributions/,
+-- except the oldest ones of PHP 5.3 to 5.5 (5.3.2 to 5.3.26, 5.4.0 to 5.4.21 and 5.5.0 to 5.5.4),
+-- which only museum.php.net has: /distributions/ answers 404 for them. The release index lists
+-- exactly those with an md5 and no sha256. The museum keeps a folder for each major version, as
+-- php.net's own download links for it show.
+local function download_url(version, file)
+    if file.sha256 == nil and file.md5 ~= nil then
+        return "https://museum.php.net/php" .. version:match("^%d+") .. "/" .. file.filename
+    end
+    return "https://www.php.net/distributions/" .. file.filename
+end
+
 local function source()
     local result, seen = {}, {}
     for _, major in ipairs({ 8, 7, 5 }) do
@@ -110,7 +122,7 @@ local function source()
                         seen[version] = true
                         table.insert(result, {
                             version = version,
-                            url = "https://www.php.net/distributions/" .. file.filename,
+                            url = download_url(version, file),
                             sha256 = file.sha256,
                             md5 = file.md5,
                         })
