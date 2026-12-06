@@ -16,8 +16,10 @@ package windows
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/version-fox/vfox-php/tests/e2e/common"
@@ -78,6 +80,67 @@ const vcRuntimeDLL = "vcruntime140.dll"
 // batch file, to install the runtime. The batch file echoes its command, so the name
 // shows in the output of the install that runs it.
 const redistHelper = "install_vc_redist.ps1"
+
+const (
+	// olderRuntimeURL is the Visual C++ Redistributable of the Visual Studio 2022 channel. Its
+	// last build is 14.44, the runtime that earlier versions of the plugin installed.
+	olderRuntimeURL = "https://aka.ms/vs/17/release/vc_redist.x64.exe"
+	// vs2026Minor is the first minor version of the Visual C++ 14 runtime that comes with
+	// Visual Studio 2026, 14.50. PHP 8.6 is built with 14.51.
+	vs2026Minor = 50
+	// runtimeKey is where the Redistributable records the x64 runtime.
+	runtimeKey = `HKLM\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\X64`
+)
+
+// The values of runtimeKey that the plugin reads, in the form that reg query prints them, as
+// the patterns of hooks/post_install.lua read them. A match of either holds the hex digits.
+var (
+	runtimeInstalled = regexp.MustCompile(`Installed\s+REG_DWORD\s+0x([0-9a-fA-F]+)`)
+	runtimeMinor     = regexp.MustCompile(`Minor\s+REG_DWORD\s+0x([0-9a-fA-F]+)`)
+)
+
+// installOlderRuntime installs the runtime of Visual Studio 2022 the way a user does, with the
+// installer from Microsoft run silently. The image has none, so this is the runtime the registry
+// then records.
+func installOlderRuntime(s *session) {
+	s.t.Helper()
+	s.ok(fmt.Sprintf(`$installer = Join-Path $env:TEMP 'vc_redist_vs2022.x64.exe'; `+
+		`curl.exe -fsSL --retry 3 --retry-delay 5 --retry-all-errors -o $installer '%s'; `+
+		`$process = Start-Process -FilePath $installer -ArgumentList '/install', '/quiet', '/norestart' -Wait -PassThru; `+
+		`Remove-Item $installer -ErrorAction SilentlyContinue; `+
+		`if ($process.ExitCode -ne 0 -and $process.ExitCode -ne 3010) { throw ('the installer exited ' + $process.ExitCode) }`,
+		olderRuntimeURL))
+}
+
+// runtimeMinorOf reads the minor version of the runtime, 44 for 14.44, from the output of reg
+// query for runtimeKey. It fails when the registry does not record the runtime as installed, or
+// gives no Minor value, since the plugin could not read the runtime then.
+func runtimeMinorOf(output string) (int, error) {
+	if m := runtimeInstalled.FindStringSubmatch(output); m == nil || m[1] != "1" {
+		return 0, errors.New("the registry does not record the runtime as installed")
+	}
+	m := runtimeMinor.FindStringSubmatch(output)
+	if m == nil {
+		return 0, errors.New("the registry gives no Minor value for the runtime")
+	}
+	minor, err := strconv.ParseInt(m[1], 16, 32)
+	if err != nil {
+		return 0, fmt.Errorf("the Minor value 0x%s of the runtime is not a number: %w", m[1], err)
+	}
+	return int(minor), nil
+}
+
+// recordedRuntimeMinor reads the runtime that the registry records, as the plugin does, and
+// returns its minor version.
+func recordedRuntimeMinor(s *session) int {
+	s.t.Helper()
+	out := s.ok(fmt.Sprintf(`reg query '%s'`, runtimeKey))
+	minor, err := runtimeMinorOf(out)
+	if err != nil {
+		s.t.Fatalf("%v:\n%s", err, out)
+	}
+	return minor
+}
 
 // checkRedistInstalled checks that the install installed the runtime itself: its
 // output shows the helper that the plugin runs for that.

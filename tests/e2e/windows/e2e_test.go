@@ -84,6 +84,12 @@ func TestE2E(t *testing.T) {
 			runOne(ctx, t, image, c, attempts)
 		})
 	}
+	t.Run("older_runtime", func(t *testing.T) {
+		t.Parallel()
+		sem <- struct{}{}
+		defer func() { <-sem }()
+		runOlderRuntime(ctx, t, image)
+	})
 }
 
 // buildImage builds the image the way docker build does: the checkout is the
@@ -129,11 +135,10 @@ func buildImage(ctx context.Context, t *testing.T, root string) string {
 	return image
 }
 
-// runOne starts the container of one combo and runs its checks in order: the
-// plugin, an unknown version, the Visual C++ runtime before the install, the
-// install, the runtime after it, the selection, the TS runtime, the NTS build
-// and the search. Each step asserts what it finds, and a failure stops the combo.
-func runOne(ctx context.Context, t *testing.T, image string, c common.Combo, attempts int) {
+// startSession starts a container of the image, with VFOX_HOME set to a path with a space, and
+// returns the session that drives it, with the cancel function of its time budget. The container
+// is terminated when the test ends. label names the run in the errors, and slug names the container.
+func startSession(ctx context.Context, t *testing.T, image, label, slug string) (*session, context.CancelFunc) {
 	t.Helper()
 
 	// Stock Windows daemons have no "bridge" network, only "nat", and
@@ -142,28 +147,75 @@ func runOne(ctx context.Context, t *testing.T, image string, c common.Combo, att
 	// every start fails with "could not find plugin bridge".
 	provider, err := tc.NewDockerProvider(tc.WithDefaultBridgeNetwork("nat"))
 	if err != nil {
-		t.Fatalf("[php@%s] new docker provider: %v", c.Spec, err)
+		t.Fatalf("[%s] new docker provider: %v", label, err)
 	}
 	ctr, err := provider.RunContainer(ctx, tc.ContainerRequest{
 		Image:         image,
 		ImagePlatform: platform,
-		Name:          common.ContainerName(c.Slug()),
+		Name:          common.ContainerName(slug),
 		Env:           map[string]string{"VFOX_HOME": vfoxHome},
 	})
 	if err != nil {
-		t.Fatalf("[php@%s] start container: %v", c.Spec, err)
+		t.Fatalf("[%s] start container: %v", label, err)
 	}
 	t.Cleanup(func() { _ = ctr.Terminate(context.Background()) })
 
 	ctx, cancel := context.WithTimeout(ctx, comboBudget)
-	defer cancel()
 	s := &session{t: t, ctx: ctx, ctr: ctr}
-
-	t.Logf("=== php@%s on %s ===", c.Spec, platform)
 
 	// vfox creates the plugin folder inside VFOX_HOME, but it does not create
 	// VFOX_HOME itself: the first `vfox add` fails without these folders.
 	s.ok(fmt.Sprintf("New-Item -ItemType Directory -Force -Path '%s', '%s\\plugin' | Out-Null", vfoxHome, vfoxHome))
+	return s, cancel
+}
+
+// runOlderRuntime installs the latest PHP on a machine that already has the Visual C++
+// runtime of Visual Studio 2022, which is what anyone who installed PHP with an earlier
+// plugin has: that plugin installed it, and the registry records it. PHP 8.6 is built with
+// Visual Studio 2026 and does not start with it, so the plugin has to take the recorded
+// runtime for one that is too old, and install the latest over it. The other runs start
+// with no runtime at all, so only this one checks the registry values that the plugin reads.
+func runOlderRuntime(ctx context.Context, t *testing.T, image string) {
+	t.Helper()
+
+	s, cancel := startSession(ctx, t, image, "older runtime", "older-runtime")
+	defer cancel()
+
+	t.Logf("=== php@latest on a machine that has the Visual C++ runtime of Visual Studio 2022 ===")
+
+	checkPlugin(s)
+	installOlderRuntime(s)
+	before := recordedRuntimeMinor(s)
+	if before >= vs2026Minor {
+		t.Fatalf("the runtime of Visual Studio 2022 is 14.%d, which is not older than 14.%d, where Visual Studio 2026 starts", before, vs2026Minor)
+	}
+	t.Logf("the registry records the runtime 14.%d before the install", before)
+
+	install := checkInstall(s, "latest")
+	checkRedistInstalled(s, install)
+	after := recordedRuntimeMinor(s)
+	if after <= before {
+		t.Fatalf("the registry records 14.%d after the install, which is not newer than the 14.%d it recorded before", after, before)
+	}
+	t.Logf("the registry records the runtime 14.%d after the install", after)
+
+	version := checkUse(s, "latest")
+	checkRuntime(s, version)
+	t.Logf("php@latest: all checks passed on the older runtime (%s)", strings.TrimSpace(version))
+}
+
+// runOne starts the container of one combo and runs its checks in order: the
+// plugin, an unknown version, the Visual C++ runtime before the install, the
+// install, the runtime after it, the selection, the TS runtime, the NTS build
+// and the search. Each step asserts what it finds, and a failure stops the combo.
+func runOne(ctx context.Context, t *testing.T, image string, c common.Combo, attempts int) {
+	t.Helper()
+
+	s, cancel := startSession(ctx, t, image, "php@"+c.Spec, c.Slug())
+	defer cancel()
+	ctx = s.ctx
+
+	t.Logf("=== php@%s on %s ===", c.Spec, platform)
 
 	checkPlugin(s)
 	checkUnknownVersion(s)

@@ -1,0 +1,64 @@
+// Copyright 2026 Han Li and contributors
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//   http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package windows
+
+import "testing"
+
+// registryRecord is what reg query prints for the key of the runtime: the key, then the values
+// that the Redistributable writes, one per line, with the line breaks of Windows.
+func registryRecord(values ...string) string {
+	out := "\r\nHKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\VisualStudio\\14.0\\VC\\Runtimes\\X64\r\n"
+	for _, v := range values {
+		out += "    " + v + "\r\n"
+	}
+	return out + "\r\n"
+}
+
+// TestRuntimeMinorOf checks the reading of the registry that the older-runtime run depends on,
+// against the form that reg query prints. The run itself reads the registry of a real Windows.
+func TestRuntimeMinorOf(t *testing.T) {
+	full := registryRecord(
+		"Installed    REG_DWORD    0x1",
+		"Major    REG_DWORD    0xe",
+		"Minor    REG_DWORD    0x2c",
+		"Bld    REG_DWORD    0x8993",
+		"RBld    REG_DWORD    0x0",
+		"Version    REG_SZ    v14.44.35211.00",
+	)
+	for _, tc := range []struct {
+		name   string
+		output string
+		want   int
+		fails  bool
+	}{
+		{"14.44 as the Redistributable of Visual Studio 2022 records it", full, 44, false},
+		{"14.52", registryRecord("Installed    REG_DWORD    0x1", "Minor    REG_DWORD    0x34"), 52, false},
+		{"14.50", registryRecord("Installed    REG_DWORD    0x1", "Minor    REG_DWORD    0x32"), 50, false},
+		{"not installed", registryRecord("Installed    REG_DWORD    0x0", "Minor    REG_DWORD    0x2c"), 0, true},
+		{"no Installed value", registryRecord("Minor    REG_DWORD    0x2c"), 0, true},
+		{"no Minor value", registryRecord("Installed    REG_DWORD    0x1"), 0, true},
+		{"no key", "", 0, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := runtimeMinorOf(tc.output)
+			if (err != nil) != tc.fails {
+				t.Fatalf("runtimeMinorOf: error %v, want an error: %v", err, tc.fails)
+			}
+			if got != tc.want {
+				t.Fatalf("runtimeMinorOf = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
