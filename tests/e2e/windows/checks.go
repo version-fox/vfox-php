@@ -71,7 +71,7 @@ func checkInstall(s *session, spec string) string {
 	return s.ok(fmt.Sprintf(`Set-Location '%s'; vfox install 'php@%s'`, workDir, spec))
 }
 
-// vcRuntimeDLL is the Visual C++ 2015-2022 runtime file that the x64 PHP builds load.
+// vcRuntimeDLL is the Visual C++ v14 (2015-2026) runtime file that the x64 PHP builds load.
 const vcRuntimeDLL = "vcruntime140.dll"
 
 // redistHelper is the PowerShell script that the plugin's install runs, through a
