@@ -13,6 +13,7 @@
 | Linux amd64 | `ubuntu-latest` | Go 测试，使用 runner 上的 Docker |
 | Linux arm64 | `ubuntu-26.04-arm` | 同上 |
 | Windows x64 | `windows-latest` | Go 测试，使用 runner 上 Windows 容器模式的 Docker |
+| Windows x64，mise | `windows-latest` | 不用容器：工作流用 `jdx/mise-action` 安装 mise，再由 `tests/e2e/windows/mise-runner.ps1` 用它安装 PHP |
 | macOS | `macos-latest` | 不用容器：工作流直接在 runner 上安装 PHP |
 
 E2E 工作流会在拉取请求、推送到 `main`、每周一次以及手动触发时运行。
@@ -64,7 +65,10 @@ Windows 容器需要一台开启了 Windows 容器模式 Docker 的 Windows 宿�
 ```powershell
 cd tests\e2e
 go test -v -timeout 55m -run TestE2E .\windows
+go test -v -timeout 55m -run 'TestE2E/mise' .\windows   # 只运行用 mise 的运行
 ```
+
+镜像里除 vfox 外还有 mise，二者的版本和 sha256 都固定在 `tests/e2e/windows/Dockerfile` 中，要升级也改那里。`mise-runner.ps1` 只给 CI job 使用，在别处会拒绝运行。
 
 ## 套件检查什么
 
@@ -83,6 +87,10 @@ go test -v -timeout 55m -run TestE2E .\windows
 
 在 Windows 上，另外还有一个容器会先用 Microsoft 的安装程序装上 Visual Studio 2022 的 Visual C++ 运行库（14.44）。更早版本的插件在没有运行库的机器上装的就是这个运行库。PHP 8.6 由 14.51 构建，用它无法启动。这次运行检查：注册表是否用插件所读的 `Installed` 和 `Minor` 值记录了该运行库；`vfox install php@latest` 是否判定它太旧并在其上安装最新版（安装的输出中会显示助手脚本）；之后注册表是否记录了更新的运行库；PHP 能否启动并通过第 6 步的检查。其他运行都从没有运行库开始，所以从不读取已记录的运行库。
 
+在 Windows 上，另外还有两个容器不用 vfox，而是用 mise 安装最新的 PHP，插件就是当前检出，用 `mise plugins link php C:\plugin` 链接。mise 运行插件所用的 Lua 与 vfox 不同，有三个 bug 只在 mise 下出现，vfox 的运行看不到：Composer 安装器被写成 CRLF 换行，导致 sha384 校验失败；运行库的安装器被 mise 的 `http.get` 按 UTF-8 解码而损坏；以及 `cmd.exe` 无法从含空格的路径启动批处理文件。一个容器没有 Visual C++ 运行库，mise 把文件放在不含空格的文件夹里；另一个容器有 Visual Studio 2022 的运行库（14.44），文件夹含空格。每个容器检查：安装是否运行了助手脚本，注册表随后是否记录了 14.51 或更新的版本，以及 PHP 能否在 `mise exec` 下启动，且 `PHP_ZTS` 为 1、已加载 `openssl`、`php.ini` 是插件写入的那个、`composer` 能运行。它们与其他运行共用同一个镜像，所以既不用再下载基础镜像，也不用再构建。
+
+Windows (mise) job 用 `jdx/mise-action` 在 runner 上安装 mise，用版本和 `mise.exe` 的 sha256 固定，并运行两次 `mise-runner.ps1`，一次用不含空格的文件夹，一次用含空格的文件夹。runner 上有 Visual C++ 运行库，所以这个 job 覆盖的是插件在 mise 下的其余部分，它不需要镜像，约一分钟即可完成。这里不缓存任何东西，因为它测试的就是 PHP 的安装。`TestMisePinsAgree` 检查镜像和这个 job 用的是同一个 mise 版本。
+
 ## 本地检查
 
 lint、格式和 license 检查在开发容器里运行，命令见[开发](development.md#本地检查)。没有这些工具的主机上，license 检查也可以用容器运行：
@@ -95,4 +103,4 @@ docker run --rm -v "$PWD:/src" ghcr.io/google/addlicense:v1.2.0 -check -f .licen
 
 - Linux arm64 任务和 Windows 任务只在 CI 中运行。开发容器覆盖的是 Linux amd64，而 Windows 套件需要 Windows 宿主机。
 - macOS 任务直接在 runner 上安装 PHP。Test Plugin 任务把构建的选项与 runner 的 Homebrew 对照，Linux 没有 Homebrew，所以这一点只能在 macOS 上覆盖。
-- 套件测试的是镜像里的 vfox 发布版本，而不是 `main` 分支。
+- 套件测试的是镜像里的 vfox 发布版本，而不是 `main` 分支。用 mise 的运行以同样的方式固定一个 mise 发布版本，并且只在 Windows 上运行。

@@ -11,6 +11,7 @@
 - Windows：运行库的安装器改用 `http.download_file` 下载，它按字节原样写入文件。`http.get` 返回的是文本，mise 会按 UTF-8 解码，这会改写可执行文件中每个不是有效 UTF-8 的字节，安装器因此永远无法通过签名核对。没有 `http.download_file` 的 0.4.0 之前的 vfox 仍然使用 `http.get`。下载失败的错误信息现在会说明失败的原因。
 - Windows：安装过程中的批处理文件改用 `call "<路径>"` 启动。在 mise 下，路径含空格（例如用户名带空格的用户目录）时，`cmd.exe` 根本无法运行它们，每次安装都会以 `php.exe does not start` 停止。vfox（1.0.13 及以后）用 `cmd /d /c` 运行命令，mise 用 `cmd /s /c "..."`，所以以引号开头的命令行在两者中的解析并不一致。
 - Windows：无法写入 `composer.bat` 时安装会失败，与写入其他文件失败时一样，不再在没有 `composer` 命令的情况下结束。
+- 开发：Windows E2E 除 vfox 外也用 mise 安装 PHP，上面三个只在 mise 下出现的 bug 它都能发现。再加两个容器用 mise 安装最新的 PHP，分别在没有 Visual C++ 运行库的机器上，和装有 Visual Studio 2022 运行库的机器上；另有一个 Windows (mise) job 用 `jdx/mise-action` 在 runner 上安装。这两个容器与其他运行共用镜像，所以只多约一分钟。
 - Linux 和 macOS：PHP 5.3 到 5.5 中最旧的发布版本（5.3.2 到 5.3.26、5.4.0 到 5.4.21 以及 5.5.0 到 5.5.4）改从 `museum.php.net` 下载。`www.php.net/distributions` 没有它们，所以 `vfox search` 列出的这 52 个版本在 `vfox install` 时都会得到 404。php.net 为这些版本公布的是 md5 而不是 sha256，vfox 用它校验下载的文件。
 - Linux：构建不再要求系统有 `curl` 程序。构建改用 Lua 之后，Composer 的安装器由 vfox 的 HTTP 模块下载，所以没有 `curl` 的系统会被无谓地拒绝。
 
