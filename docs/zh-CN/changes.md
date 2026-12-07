@@ -4,7 +4,7 @@
 
 每个版本改了什么。日期以 UTC 计，是每个版本在 GitHub 上发布的那一天。0.3.0 之前的版本见 [GitHub Releases 页面](https://github.com/version-fox/vfox-php/releases)。
 
-## 未发布
+## 0.3.5（2026-12-07）
 
 - Windows：Composer 安装器现在按下载到的原始字节写入磁盘。此前它以文本模式写入，在 mise 于 Windows 上运行的 Lua 中，这会把每个 LF 变成 CRLF，使它的 sha384 对不上，安装因 `The Composer installer does not match the sha384 that Composer publishes` 而停止（[#41](https://github.com/version-fox/vfox-php/issues/41)）。
 - Windows：除了注册表中没有记录运行库之外，注册表中记录的 Visual C++ v14 Redistributable 比构建 `php.exe` 的 Visual C++ 工具集更旧时，安装也会补装它。PHP 8.6 由 Visual Studio 2026（工具集 14.51）构建，而插件从 `aka.ms/vs/17` 安装的是 Visual Studio 2022 的运行库（14.44），所以 PHP 8.6 的 `php.exe` 无法启动，`vfox install php@latest` 因 `php.exe does not start` 而失败。现在插件从 `https://aka.ms/vc14/vc_redist.x64.exe`（x86 版 PHP 用 `vc_redist.x86.exe`）下载最新的 v14 Redistributable，这也是 windows.php.net 给出的链接。工具集取自 `php.exe` 的 PE 头中的链接器版本；读不到它或注册表中的版本时，安装照旧进行。

@@ -4,7 +4,7 @@
 
 What each release changed. Dates are in UTC: the day each release was published on GitHub. The releases before 0.3.0 are on the [GitHub releases page](https://github.com/version-fox/vfox-php/releases).
 
-## Unreleased
+## 0.3.5 (2026-12-07)
 
 - Windows: the Composer installer is written to disk as the bytes that were downloaded. It was written in text mode, which turns every LF into CRLF with the Lua that mise runs on Windows, so its sha384 no longer matched and the install stopped with `The Composer installer does not match the sha384 that Composer publishes` ([#41](https://github.com/version-fox/vfox-php/issues/41)).
 - Windows: the install adds the Visual C++ v14 Redistributable when the one in the registry is older than the Visual C++ toolset that built `php.exe`, and not only when none is recorded. PHP 8.6 is built with Visual Studio 2026 (toolset 14.51), and the plugin installed the runtime of Visual Studio 2022 (14.44) from `aka.ms/vs/17`, so `php.exe` of PHP 8.6 did not start and `vfox install php@latest` failed with `php.exe does not start`. The plugin now downloads the latest v14 Redistributable from `https://aka.ms/vc14/vc_redist.x64.exe` (`vc_redist.x86.exe` for x86 PHP), which is the link that windows.php.net gives. The toolset is the linker version in the PE header of `php.exe`. When that or the version in the registry cannot be read, the install goes on as before.

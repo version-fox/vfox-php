@@ -56,7 +56,7 @@ go test -v -timeout 55m -run TestE2E ./linux
 PHP_VERSION=latest MAKEFLAGS=-j8 go test -v -timeout 55m -run TestE2E ./linux
 ```
 
-第二行只运行一个版本，速度更快。镜像由 `tests/e2e/linux/Dockerfile` 构建，它把检出目录作为 CI 制作的那种插件压缩包带进去。每个容器都从源码编译自己的 PHP，需要几分钟。
+第二行只运行矩阵中的一个版本，并给 `make` 更多的并行任务，速度更快。`-zts` 容器和 `VFOX_HOME` 含空格的那次运行仍然会运行，所以它编译三份 PHP，而不是四份。镜像由 `tests/e2e/linux/Dockerfile` 构建，它把检出目录作为 CI 制作的那种插件压缩包带进去。每个容器都从源码编译自己的 PHP，需要几分钟。
 
 ## Windows
 
@@ -87,7 +87,7 @@ go test -v -timeout 55m -run 'TestE2E/mise' .\windows   # 只运行用 mise 的�
 
 在 Windows 上，另外还有一个容器会先用 Microsoft 的安装程序装上 Visual Studio 2022 的 Visual C++ 运行库（14.44）。更早版本的插件在没有运行库的机器上装的就是这个运行库。PHP 8.6 由 14.51 构建，用它无法启动。这次运行检查：注册表是否用插件所读的 `Installed` 和 `Minor` 值记录了该运行库；`vfox install php@latest` 是否判定它太旧并在其上安装最新版（安装的输出中会显示助手脚本）；之后注册表是否记录了更新的运行库；PHP 能否启动并通过第 6 步的检查。其他运行都从没有运行库开始，所以从不读取已记录的运行库。
 
-在 Windows 上，另外还有两个容器不用 vfox，而是用 mise 安装最新的 PHP，插件就是当前检出，用 `mise plugins link php-checkout C:\plugin` 以 `php-checkout` 这个名字链接。不用 `php` 这个名字，因为 mise 内置了一个 `php` 插件，同名文件夹会覆盖它并给出警告：如果 mise 改变了这一点，这些运行可能去测了另一个插件却仍然通过。mise 运行插件所用的 Lua 与 vfox 不同，有三个 bug 只在 mise 下出现，vfox 的运行看不到：Composer 安装器被写成 CRLF 换行，导致 sha384 校验失败；运行库的安装器被 mise 的 `http.get` 按 UTF-8 解码而损坏；以及 `cmd.exe` 无法从含空格的路径启动批处理文件。一个容器没有 Visual C++ 运行库，mise 把文件放在不含空格的文件夹里；另一个容器有 Visual Studio 2022 的运行库（14.44），文件夹含空格。每个容器检查：安装是否运行了助手脚本，注册表随后是否记录了 14.51 或更新的版本，以及 PHP 能否在 `mise exec` 下启动，且 `PHP_ZTS` 为 1、已加载 `openssl`、`php.ini` 是插件写入的那个、`composer` 能运行。安装之后的检查按安装所得的版本号运行，而不是用 `latest`：`mise exec php-checkout@latest` 每次调用都会向插件索取全部发布版本，也就是向 windows.php.net 发请求，而 mise 只给这些请求 3 秒，且不重试。响应慢时，mise 会在 PATH 里没有 PHP 的情况下直接运行命令，于是检查会因为服务器慢而失败，而不是因为插件有问题。下面的 job 也是如此。它们与其他运行共用同一个镜像，所以既不用再下载基础镜像，也不用再构建。
+在 Windows 上，另外还有两个容器不用 vfox，而是用 mise 安装最新的 PHP，插件就是当前检出，用 `mise plugins link php-checkout C:\plugin` 以 `php-checkout` 这个名字链接。不用 `php` 这个名字，因为 mise 内置了一个 `php` 插件，同名文件夹会覆盖它并给出警告：如果 mise 改变了这一点，这些运行可能去测了另一个插件却仍然通过。mise 运行插件所用的 Lua 与 vfox 不同，有三个 bug 只在 mise 下出现，vfox 的运行看不到：Composer 安装器被写成 CRLF 换行，导致 sha384 校验失败；运行库的安装器被 mise 的 `http.get` 按 UTF-8 解码而损坏；以及 `cmd.exe` 无法从含空格的路径启动批处理文件。一个容器没有 Visual C++ 运行库，mise 把文件放在不含空格的文件夹里；另一个容器有 Visual Studio 2022 的运行库（14.44），文件夹含空格。每个容器检查：安装是否运行了助手脚本，注册表随后是否记录了 14.50 或更新的版本（Visual Studio 2026 的运行库），以及 PHP 能否在 `mise exec` 下启动，且 `PHP_ZTS` 为 1、已加载 `openssl`、`php.ini` 是插件写入的那个、`composer` 能运行。安装之后的检查按安装所得的版本号运行，而不是用 `latest`：`mise exec php-checkout@latest` 每次调用都会向插件索取全部发布版本，也就是向 windows.php.net 发请求，而 mise 只给这些请求 3 秒，且不重试。响应慢时，mise 会在 PATH 里没有 PHP 的情况下直接运行命令，于是检查会因为服务器慢而失败，而不是因为插件有问题。下面的 job 也是如此。它们与其他运行共用同一个镜像，所以既不用再下载基础镜像，也不用再构建。
 
 Windows (mise) job 用 `jdx/mise-action` 在 runner 上安装 mise，用版本和 `mise.exe` 的 sha256 固定，并运行两次 `mise-runner.ps1`，一次用不含空格的文件夹，一次用含空格的文件夹。runner 上有 Visual C++ 运行库，所以这个 job 覆盖的是插件在 mise 下的其余部分，它不需要镜像，约一分钟即可完成。这里不缓存任何东西，因为它测试的就是 PHP 的安装。`TestMisePinsAgree` 检查镜像和这个 job 用的是同一个 mise 版本。
 
