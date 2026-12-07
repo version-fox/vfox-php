@@ -35,6 +35,10 @@ $PSNativeCommandUseErrorActionPreference = $true
 if (-not $env:GITHUB_ACTIONS) { throw 'FAIL this script is for CI runners only' }
 
 $plugin = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
+# The checkout is linked as php-checkout, not as php: mise has a plugin of that name built in, which
+# a folder of that name overrides with a warning. No plugin that comes with mise has this name, so
+# the run can only test the checkout, whatever mise does about overrides one day.
+$tool = 'php-checkout'
 $env:MISE_DATA_DIR = Join-Path $Dir 'data'
 $env:MISE_CONFIG_DIR = Join-Path $Dir 'config'
 $env:MISE_CACHE_DIR = Join-Path $Dir 'cache'
@@ -59,18 +63,18 @@ function Assert-That {
 # value that a step wants is what the program printed to stdout.
 function Invoke-Php {
     param([Parameter(Mandatory)] [string[]] $Command)
-    return @(& mise exec php@latest -- @Command)
+    return @(& mise exec "$tool@latest" -- @Command)
 }
 
 Write-Output "mise $((& mise --version) -join ' '), everything under '$Dir' (a space in it: $($Dir.Contains(' ')))"
 
-& mise plugins link php $plugin
-& mise install php@latest
+& mise plugins link $tool $plugin
+& mise install "$tool@latest"
 
 $version = (Invoke-Php 'php', '-r', 'echo PHP_VERSION;') | Select-Object -Last 1
 Assert-That ($version -match '^\d+\.\d+\.\d+$') "mise installed a PHP release: $version" $version
 
-$where = (& mise where php@latest | Select-Object -Last 1)
+$where = (& mise where "$tool@latest" | Select-Object -Last 1)
 Assert-That ($where.StartsWith($env:MISE_DATA_DIR)) 'PHP is in the folder that was given to mise' "$where, want it under $env:MISE_DATA_DIR"
 
 $banner = (Invoke-Php 'php', '-v') -join "`n"

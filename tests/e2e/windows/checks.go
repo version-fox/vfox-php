@@ -347,13 +347,19 @@ func lastLine(out string) string {
 	return strings.TrimSpace(lines[len(lines)-1])
 }
 
+// misePlugin is the name under which the checkout is linked into mise. It is not "php": mise has
+// a plugin of that name built in, a folder of that name overrides it with a warning, and a
+// change in how mise treats the override would let the runs test another plugin and still pass.
+// No plugin that comes with mise can have this name, so the runs can only test the checkout.
+const misePlugin = "php-checkout"
+
 // checkMiseInstall links the plugin of this checkout into mise, and installs the latest PHP
 // with it, which is what `mise install php@latest` does for a user of the plugin. It returns
 // the output of the install.
 func checkMiseInstall(s *session, env string) string {
 	s.t.Helper()
-	s.ok(env + `mise plugins link php 'C:\plugin'`)
-	return s.ok(env + `mise install php@latest`)
+	s.ok(env + `mise plugins link ` + misePlugin + ` 'C:\plugin'`)
+	return s.ok(env + `mise install ` + misePlugin + `@latest`)
 }
 
 // checkMisePHP checks the PHP that mise installed, as checkUse and checkRuntime check the one
@@ -361,7 +367,7 @@ func checkMiseInstall(s *session, env string) string {
 // that the plugin gives it, and composer. It returns the version.
 func checkMisePHP(s *session, env string) string {
 	s.t.Helper()
-	run := func(command string) string { return s.ok(env + `mise exec php@latest -- ` + command) }
+	run := func(command string) string { return s.ok(env + `mise exec ` + misePlugin + `@latest -- ` + command) }
 
 	version := lastLine(run(`php -r 'echo PHP_VERSION;'`))
 	pattern, err := common.VersionPattern("latest")
