@@ -7,15 +7,15 @@
 ```
 metadata.lua            plugin name, version, homepage, notes and the minimum vfox version
 hooks/available.lua     vfox search: the list of releases
-hooks/pre_install.lua   vfox install: choose the release, return its URL, name and checksum
+hooks/pre_install.lua   vfox install: choose the release, return its URL, name and, on Linux and macOS, its checksum
 hooks/post_install.lua  after the download: compile PHP on Linux and macOS; on Windows, install the Visual C++ runtime when it is missing or too old, write php.ini and install Composer
 hooks/env_keys.lua      PATH of the selected PHP
 hooks/pre_use.lua       vfox use: the installed PHP that a version names; a line takes its default build
 hooks/detect.lua        vfox link --detect php: finds the PHP installs already on the machine
 hooks/pre_uninstall.lua vfox uninstall: removes the build behind an install path that holds a space
 lib/detect_php.lua      where PHP installs are looked for, and how they are named
-lib/releases.lua        the release lists: php.net on Linux and macOS, windows.php.net on Windows
-lib/constants.lua       the URLs of those lists
+lib/releases.lua        the release lists and their URLs: php.net on Linux and macOS, windows.php.net on Windows
+lib/constants.lua       URL constants that nothing loads
 lib/util.lua            version comparison and file helpers
 lib/php_build.lua       builds PHP and installs Composer on Linux and macOS
 tests/*_test.lua        offline hook and build tests, run by `go test` in tests/e2e
@@ -33,22 +33,23 @@ vfox loads `metadata.lua`, calls a hook when a command needs it, and puts `PLUGI
 | You run | Hook | What it does |
 | --- | --- | --- |
 | `vfox search php` | `Available` | lists the releases, from `lib/releases.lua` |
-| `vfox install php@8.4` | `PreInstall` | resolves the version; returns the URL, the install name and, on Linux and macOS, the sha256 |
+| `vfox install php@8.4` | `PreInstall` | resolves the version; returns the URL, the install name and, on Linux and macOS, the checksum: the sha256, or the md5 for the oldest releases |
 | (after the download) | `PostInstall` | Linux and macOS: builds PHP with `lib/php_build.lua`; Windows: installs the Visual C++ runtime when the registry does not record it or records one older than `php.exe` needs, writes `php.ini` and installs Composer |
 | `vfox use php@8.4` | `PreUse` | the installed name that the version selects, from `hooks/pre_use.lua`; a line takes its default build |
 | `vfox use php@8.4` | `EnvKeys` | sets `PATH` to the `bin` folder of the install; on Windows, to the install folder itself |
 | `vfox info php` | none | vfox prints the notes from `metadata.lua`, which link the README |
 | `vfox link --detect php` | `Detect` | lists the PHP installs already on the machine, from `lib/detect_php.lua`; linking one leaves it where it is |
+| `vfox uninstall php@8.4` | `PreUninstall` | Linux and macOS: removes the build directory that an install path with a space links to, with `lib/php_build.lua`; Windows: nothing |
 
 ## Contracts that cost time to find
 
-- `PreInstall` returns `version`, which becomes the install's name, and `url`. On Linux and macOS it also returns `sha256`, and vfox checks the download against it. The Windows builds come with no checksum here, so vfox has nothing to check.
+- `PreInstall` returns `version`, which becomes the install's name, and `url`. On Linux and macOS it also returns `sha256`, and vfox checks the download against it. The oldest releases of PHP 5.3 to 5.5 are the exception: php.net lists an md5 for them and no sha256, and only `museum.php.net` has them, so `lib/releases.lua` returns their `md5` and a `museum.php.net` URL. The Windows builds come with no checksum here, so vfox has nothing to check.
 - `PostInstall` reads `ctx.sdkInfo['php']`, for its `path` and `version`. `CompileInstallPHP` takes the `x.y.z` release, and `-zts` on the name asks for a thread-safe build (`php_build.install` with `zts` set). Anything else fails.
 - An unknown version is refused by name: `PHP version not found: <version>`. The E2E suites check that message.
 - `lib/releases.lua` fails with `No PHP releases found for <os>/<arch>` when a platform has no builds, which is how Windows on ARM reports itself.
 - The Windows list has a TS and an NTS entry for each release. The TS entry sorts first, which is why a line picks TS and `latest` is TS.
 - On Windows, vfox 1.0.13 and later hand `os.execute` and `io.popen` commands to `cmd /d /c <command>`, and mise hands them to `cmd /s /c "<command>"`. `cmd.exe` takes the first and the last quote off a line that starts with a quote, so the two read such a line differently. Start a command with a word, as `call "<batch file>"` does, never with a quoted path. Measured on Windows with vfox 1.1.0 and mise 2026.12.4: `""<path>""` fails under mise when the path holds a space (`'""C:\dir' is not recognized`), and when it does not, the batch file runs with a wrong `%~dp0`; `"<path>"` fails under vfox when the path holds parentheses or an `&`; `call "<path>"` ran the batch file under both, in every folder that was tried, and brought its exit status back.
-- mise's `http.get` returns the body as text, decoded as UTF-8, which rewrites every byte that is not valid UTF-8. Fetch an executable with `http.download_file`, which writes the bytes as they arrive: vfox returns the reason a download failed, and mise raises it. mise's Lua on Windows also opens a file in text mode unless its mode holds a `b`, which turns every LF into CRLF, so anything that is hashed or run is written with `util.write_binary_file`.
+- mise's `http.get` returns the body as text, decoded as UTF-8, which rewrites every byte that is not valid UTF-8. Fetch an executable with `http.download_file`, which writes the bytes as they arrive: vfox returns the reason a download failed, and mise raises it. mise's Lua on Windows also opens a file in text mode unless its mode holds a `b`, which turns every LF into CRLF. A file that must reach the disk as it was downloaded, such as the Composer installer that PHP hashes, is written with `util.write_binary_file`. The batch files are text, and a text-mode write is what they should get: `cmd.exe` reads CRLF.
 - `PreUse` returns the installed name, or the version as typed when nothing installed matches. Returning nil would leave the choice to vfox's prefix match over all installed names, which would take a `-zts` build for `8.4`.
 
 ## Tests
@@ -61,7 +62,7 @@ go test -short -count=1 -v ./...                                # every unit tes
 go test -short -count=1 -v -run 'TestLua/hooks_test.lua' ./lua  # one Lua file
 ```
 
-`hooks_test.lua` replaces the HTTP client, the JSON and HTML modules and the file functions, then checks what the hooks return, including the Windows release list with its NTS builds, the museum address of the oldest source releases, and what `PreUse` picks among the installed names. `windows_test.lua` checks the Windows install: the runtime (the registry query and the version it records, the toolset that built `php.exe`, the download, the signature check of the installer, its exit codes, and the x86 record), the php.ini, the Composer installer, which must reach the disk as the bytes that were downloaded even where a file translates line breaks as Windows does, and its sha384 check, and the quoting of paths that hold spaces. `post_install_test.lua` checks the Linux and macOS compile step: what it asks the build for, and the versions it refuses. `pre_uninstall_test.lua` checks the step that removes a PHP build. `php_build_test.lua` checks the build on a fake machine: the options of each PHP version, the macOS formulae and the OpenSSL that it picks, the Linux build dependencies and the packages that provide them, the build directory of an install path with spaces, the steps of a build and the removal of a failed one, and Composer. The fake machine answers the commands that check it, and records the commands that build PHP. `php_build_brew_test.lua` checks the options against the Homebrew of a Mac, and does nothing on other systems. `detect_test.lua` checks which PHP installs on the machine are found, how they are named, and which are left alone: shared system folders, shims, vfox's own installs, and a PHP that does not answer `php -v`. The container suites are described in [E2E tests](e2e.md).
+`hooks_test.lua` replaces the HTTP client and the JSON and HTML modules, then checks what the hooks return, including the Windows release list with its NTS builds, the museum address of the oldest source releases, and what `PreUse` picks among the installed names. `windows_test.lua` checks the Windows install: the runtime (the registry query and the version it records, the toolset that built `php.exe`, the download, the signature check of the installer, its exit codes, and the x86 record), the php.ini, the Composer installer, which must reach the disk as the bytes that were downloaded even where a file translates line breaks as Windows does, and its sha384 check, and the quoting of paths that hold spaces. `post_install_test.lua` checks the Linux and macOS compile step: what it asks the build for, and the versions it refuses. `pre_uninstall_test.lua` checks the step that removes a PHP build. `php_build_test.lua` checks the build on a fake machine: the options of each PHP version, the macOS formulae and the OpenSSL that it picks, the Linux build dependencies and the packages that provide them, the build directory of an install path with spaces, the steps of a build and the removal of a failed one, and Composer. The fake machine answers the commands that check it, and records the commands that build PHP. `php_build_brew_test.lua` checks the options against the Homebrew of a Mac, and does nothing on other systems. `detect_test.lua` checks which PHP installs on the machine are found, how they are named, and which are left alone: shared system folders, shims, vfox's own installs, and a PHP that does not answer `php -v`. The container suites are described in [E2E tests](e2e.md).
 
 ## Local checks
 

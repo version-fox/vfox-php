@@ -35,9 +35,9 @@ Install them and run vfox install again. The packages are named for Debian and U
 
 安装路径可以含有空格，例如 `/home/John Doe` 下的 `VFOX_HOME`。PHP 的 `make install` 不会给路径加引号，所以 PHP 无法直接构建或安装到这样的路径。因此插件会在不含空格的目录里构建 PHP，安装路径则链接到该目录。构建目录是 `builds/<校验和>`，位于下列基础目录中第一个已设置且不含空格的那个之下：`$XDG_DATA_HOME/vfox-php`，然后是 `~/.local/share/vfox-php`，最后是 `/var/tmp/vfox-php-<uid>`。校验和由安装路径算出，所以两个 `VFOX_HOME` 不会共用同一个目录。`vfox uninstall` 会删除链接，连同构建目录一起删除。这需要 vfox 0.4.0 或更新版本，它把安装路径传给 `PreUninstall` 钩子。更旧的 vfox 没有这个钩子，请手动删除构建目录。
 
-JPEG 和 PNG 的支持来自系统的 libgd（`libgd-dev`），因为构建使用 `--with-external-gd`。E2E 套件会检查 gd 是否报告 JPEG 支持。
+从 PHP 7.4 起，JPEG 和 PNG 的支持来自系统的 libgd（`libgd-dev`），因为构建使用 `--with-external-gd`。E2E 套件会检查 gd 是否报告 JPEG 支持。
 
-gmp 和 sodium 是可选的。插件在对应的库和头文件都已安装时启用它：用 `ldconfig` 检查库，用编译器检查头文件，两者都要满足。缺少时，构建会打印 `gmp not found, not including in installation`（或 sodium 的那一行）并继续。上面列表中的 `libgmp-dev` 和 `libsodium-dev` 提供了这两者。
+gmp 和 sodium 是可选的。插件在对应的库和头文件都已安装时启用它：用 `ldconfig` 检查库，用编译器检查头文件，两者都要满足。缺少时，构建会打印 `gmp not found, not including in installation`（或 sodium 的那一行）并继续。上面列表中的 `libgmp-dev` 和 `libsodium-dev` 提供了这两者。PHP 7.2 之前没有 sodium 扩展，所以插件在那些版本上不会去找它。
 
 ## macOS
 
@@ -47,11 +47,11 @@ gmp 和 sodium 是可选的。插件在对应的库和头文件都已安装时�
 brew install autoconf automake bison freetype gd gettext icu4c krb5 libedit libiconv libjpeg libpng libxml2 libxslt libzip openssl@3 pkg-config re2c zlib
 ```
 
-另外两个可选的 formula 会在安装后启用对应的扩展：`brew install gmp libsodium`。插件找到它们时会传入 `--with-gmp` 和 `--with-sodium`。缺少时，构建会打印 `gmp not found, not including in installation`（或 sodium 的那一行）并继续。ImageMagick 不会启用任何扩展：插件没有为它设置选项。
+另外两个可选的 formula 会在安装后启用对应的扩展：`brew install gmp libsodium`。插件找到它们时会传入 `--with-gmp` 和 `--with-sodium`，其中 `--with-sodium` 只从 PHP 7.2 起传入，那是第一个带有这个扩展的版本。缺少时，构建会打印 `gmp not found, not including in installation`（或 sodium 的那一行）并继续。ImageMagick 不会启用任何扩展：插件没有为它设置选项。
 
 ### OpenSSL
 
-PHP 8.1 及更新的版本使用 `openssl@3` 编译。PHP 7.x 和 8.0 需要 OpenSSL 1.1，而 Homebrew 已不再通过常规的 formula 提供它。对这些版本，构建会以 `ERROR: PHP 8.0.30 requires openssl@1.1; install a compatible dependency before building.` 停止。请安装兼容的 OpenSSL 1.1，或参阅 [PHP 的 OpenSSL 要求](https://www.php.net/manual/en/openssl.requirements.php)。使用默认选项时，旧版本的 PHP 绝不会悄悄地选用 OpenSSL 3，构建也绝不会漏掉 OpenSSL。
+PHP 8.1 及更新的版本使用 `openssl@3` 编译。更早的版本（PHP 5.x、7.x 和 8.0）使用 `openssl@1.1` 编译，而 Homebrew 已不再通过常规的 formula 提供它。对这些版本，构建会以 `ERROR: PHP 8.0.30 requires openssl@1.1; install a compatible dependency before building.` 停止。请安装兼容的 OpenSSL 1.1，或参阅 [PHP 的 OpenSSL 要求](https://www.php.net/manual/en/openssl.requirements.php)。使用默认选项时，旧版本的 PHP 绝不会悄悄地选用 OpenSSL 3，构建也绝不会漏掉 OpenSSL。
 
 如果你设置了 `PHP_CONFIGURE_OPTIONS`，插件就不再替你选择 OpenSSL 的路径。见[构建选项](configuration.md)。
 

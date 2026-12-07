@@ -25,6 +25,14 @@ PHP publishes no build for this architecture. On Windows on ARM there is nothing
 
 The plugin could not read the release list. The address is the one it tried. Open it in a browser, or with `curl`, to see whether it is reachable. Behind a proxy, configure vfox's proxy as you would for any download. If the address answers, retry: a request that fails once often works the second time.
 
+## `The Composer installer does not match the sha384 that Composer publishes`
+
+The installer that the plugin downloaded is not the one Composer publishes, so the plugin removed it and the install stopped before Composer was installed. Run the install again. If it fails every time, something between you and getcomposer.org is changing the file, such as a proxy that rewrites HTTPS responses. On Windows, this message is only about the download: when `php.exe` cannot start, the install reports that instead, see [Windows](#windows).
+
+## `Failed to install composer.`
+
+The plugin could not run Composer's installer with the PHP that it had just installed. Check that PHP runs on its own (`php -v`), and that getcomposer.org is reachable. Then install again.
+
 ## Linux and macOS
 
 ### `Failed to remove the PHP build behind <path>`
@@ -35,19 +43,19 @@ The plugin could not read the release list. The address is the one it tried. Ope
 
 The install path is a link, but to a directory that the plugin did not make, so `vfox uninstall` leaves that directory alone and stops. Check the link with `ls -l`, and remove the link by hand if it is not wanted.
 
+### `Compilation Failure: <command> did not succeed.`
+
+A step of the build failed. The message names the command, which is `./buildconf --force`, `./configure` with its options, `make` or `make install`, and the output above the message says why. On Linux, a missing package usually stops the install earlier, with `ERROR: PHP cannot be built, because these build dependencies are missing`, so the build does not get this far.
+
+### `gmp not found, not including in installation`
+
+Information only. GMP is optional, so the build continues without it. To enable it, install `gmp` with Homebrew on macOS, or `libgmp-dev` on Debian and Ubuntu, and install again. The same holds for `sodium not found, not including in installation`, which is printed for PHP 7.2 and later: the packages are `libsodium` and `libsodium-dev`.
+
 ## Linux
 
 ### `ERROR: PHP cannot be built, because these build dependencies are missing`
 
 The plugin found tools or libraries that the build needs and the system does not have. It stopped before it moved the source or compiled anything. The lines under the message name each missing item, and the `sudo apt-get install` line names the Debian or Ubuntu packages that provide them. Install those packages and run `vfox install` again. On other systems, install the equivalent packages. The full list is in [platforms](platforms.md#linux).
-
-### `Compilation Failure.`
-
-The compile stopped, and the output above that message says where. The build checks for missing packages before it starts, so a missing package usually stops the install with the message above instead.
-
-### `Installer corrupt`
-
-The Composer installer did not match the sha384 that Composer publishes, so the plugin removed it and stopped. Run the install again. If the same thing happens each time, something between you and getcomposer.org is changing the file, such as a proxy.
 
 ## macOS
 
@@ -57,11 +65,7 @@ The build uses Homebrew for the libraries. Install it, then the formulae in [pla
 
 ### `ERROR: PHP 8.0.30 requires openssl@1.1`
 
-PHP 7.x and 8.0 need OpenSSL 1.1, which Homebrew no longer supplies through its normal formulae. Install a compatible OpenSSL 1.1, or set `PHP_CONFIGURE_OPTIONS` with the path to one. See [platforms](platforms.md#openssl).
-
-### `gmp not found, not including in installation`
-
-Information only. GMP is optional, so the build continues without it. Install `gmp` with Homebrew to enable it.
+PHP 8.0 and older are built against OpenSSL 1.1 (`openssl@1.1`), which Homebrew no longer supplies through its normal formulae. Install a compatible OpenSSL 1.1, or set `PHP_CONFIGURE_OPTIONS` with the path to one. See [platforms](platforms.md#openssl).
 
 ## Windows
 
@@ -93,17 +97,9 @@ The downloaded file is not signed by Microsoft, so the plugin did not run it. A 
 
 The runtime is recorded, or was just installed, but `php.exe` still does not start. Restart Windows and install PHP again. If it still fails, install the latest Redistributable from [Microsoft](https://aka.ms/vc14/vc_redist.x64.exe) (`vc_redist.x86.exe` for x86 PHP), or repair it from Apps & Features (the x64 or x86 entry), then install PHP again.
 
-### `The Composer installer does not match the sha384 that Composer publishes`
-
-The installer that the plugin downloaded is not the one Composer publishes, so the install stopped before Composer was installed. Run the install again. If it fails every time, something between you and getcomposer.org is changing the file, such as a proxy that rewrites HTTPS responses. This message is only about the download: when `php.exe` cannot start, the install reports that instead, as above.
-
 ### `The code execution cannot proceed because VCRUNTIME140.dll was not found`
 
 Windows shows this when you start `php.exe` yourself and the Visual C++ Redistributable is missing for that PHP. Install the x64 build from [Microsoft](https://aka.ms/vc14/vc_redist.x64.exe), or `vc_redist.x86.exe` for x86 PHP, and run PHP again. The plugin installs the Redistributable during `vfox install`.
-
-### `Failed to install composer.`
-
-The plugin could not run Composer's installer with `php.exe`. Check that PHP runs on its own (`php -v`), and that getcomposer.org is reachable. Then install again.
 
 ## Linking an install that is already on the machine
 

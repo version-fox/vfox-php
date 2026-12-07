@@ -25,6 +25,14 @@ PHP 没有为这个架构发布构建。在 Windows on ARM 上没有可以安装
 
 插件无法读取发布列表。地址就是它尝试访问的那个。用浏览器或 `curl` 打开它，确认能否访问。在代理后面时，请像配置其他下载一样配置 vfox 的代理。如果地址可以访问，再试一次：请求偶尔失败一次，第二次往往就成功了。
 
+## `The Composer installer does not match the sha384 that Composer publishes`
+
+插件下载的安装器与 Composer 公布的不一致，所以插件删除了它，安装在 Composer 装好之前就停止了。请重新安装。如果每次都失败，说明你和 getcomposer.org 之间有东西（比如改写 HTTPS 响应的代理）在改动文件。在 Windows 上，这条消息只针对下载：如果 `php.exe` 无法启动，安装会改为报告那条错误，见 [Windows](#windows)。
+
+## `Failed to install composer.`
+
+插件无法用刚装好的 PHP 运行 Composer 的安装器。请先确认 PHP 能单独运行（`php -v`），以及 getcomposer.org 可以访问，然后重新安装。
+
 ## Linux 和 macOS
 
 ### `Failed to remove the PHP build behind <path>`
@@ -35,19 +43,19 @@ PHP 没有为这个架构发布构建。在 Windows on ARM 上没有可以安装
 
 安装路径是一个链接，但它指向的目录不是插件创建的，所以 `vfox uninstall` 不会删除该目录，并且会停止。请用 `ls -l` 检查这个链接，如果不需要它，就手动删除该链接。
 
+### `Compilation Failure: <command> did not succeed.`
+
+构建的某一步失败了。消息里会写出那条命令：`./buildconf --force`、带着选项的 `./configure`、`make` 或 `make install`；消息上方的输出会说明原因。在 Linux 上，缺少软件包通常会更早以 `ERROR: PHP cannot be built, because these build dependencies are missing` 停止安装，构建根本走不到这一步。
+
+### `gmp not found, not including in installation`
+
+仅供参考。GMP 是可选的，没有它构建也会继续。要启用它，请在 macOS 上用 Homebrew 安装 `gmp`，或在 Debian 和 Ubuntu 上安装 `libgmp-dev`，然后重新安装。`sodium not found, not including in installation` 同理，它只在 PHP 7.2 及以后的版本才会打印：对应的软件包是 `libsodium` 和 `libsodium-dev`。
+
 ## Linux
 
 ### `ERROR: PHP cannot be built, because these build dependencies are missing`
 
 插件发现构建需要的一些工具或库在系统上缺失。它在移动源码或编译之前就停止了。消息下方的各行列出每个缺失的项目，`sudo apt-get install` 那一行给出提供它们的 Debian 或 Ubuntu 软件包。安装这些软件包后，重新运行 `vfox install`。在其他系统上，请安装对应的软件包。完整列表见[平台](platforms.md#linux)。
-
-### `Compilation Failure.`
-
-编译中途停止了，这条消息上方的输出会说明原因。构建开始前会检查缺失的软件包，所以缺包时通常会在上面那条消息处停止。
-
-### `Installer corrupt`
-
-Composer 的安装器与 Composer 公布的 sha384 不一致，所以插件删除了它并停止。请重新安装。如果每次都这样，说明你和 getcomposer.org 之间有东西（比如代理）在改动文件。
 
 ## macOS
 
@@ -57,11 +65,7 @@ Composer 的安装器与 Composer 公布的 sha384 不一致，所以插件删�
 
 ### `ERROR: PHP 8.0.30 requires openssl@1.1`
 
-PHP 7.x 和 8.0 需要 OpenSSL 1.1，而 Homebrew 已不再通过常规的 formula 提供它。请安装兼容的 OpenSSL 1.1，或者设置 `PHP_CONFIGURE_OPTIONS` 并指向它。见[平台](platforms.md#openssl)。
-
-### `gmp not found, not including in installation`
-
-仅供参考。GMP 是可选的，没有它构建也会继续。用 Homebrew 安装 `gmp` 即可启用。
+PHP 8.0 及更早的版本使用 OpenSSL 1.1（`openssl@1.1`）编译，而 Homebrew 已不再通过常规的 formula 提供它。请安装兼容的 OpenSSL 1.1，或者设置 `PHP_CONFIGURE_OPTIONS` 并指向它。见[平台](platforms.md#openssl)。
 
 ## Windows
 
@@ -93,17 +97,9 @@ Windows PowerShell 在核对或运行安装程序之前就失败了，所以插�
 
 注册表已记录该运行库（或刚刚安装了它），但 `php.exe` 仍无法启动。请重启 Windows，然后重新安装 PHP。如果仍然失败，请从 [Microsoft](https://aka.ms/vc14/vc_redist.x64.exe) 安装最新的 Redistributable（x86 版 PHP 则安装 `vc_redist.x86.exe`），或在“应用和功能”中修复它（x64 或 x86 项），然后重新安装 PHP。
 
-### `The Composer installer does not match the sha384 that Composer publishes`
-
-插件下载的安装器与 Composer 公布的不一致，所以安装在 Composer 装好之前就停止了。请重新安装。如果每次都失败，说明你和 getcomposer.org 之间有东西（比如改写 HTTPS 响应的代理）在改动文件。这条消息只针对下载：如果 `php.exe` 无法启动，安装会改为报告上面那条错误。
-
 ### `The code execution cannot proceed because VCRUNTIME140.dll was not found`
 
 你自己启动 `php.exe` 时，如果该 PHP 缺少 Microsoft Visual C++ Redistributable，Windows 会显示这条提示。请从 [Microsoft](https://aka.ms/vc14/vc_redist.x64.exe) 安装 x64 版（x86 版 PHP 则安装 `vc_redist.x86.exe`），然后重新运行 PHP。`vfox install` 会在安装过程中补装它。
-
-### `Failed to install composer.`
-
-插件无法用 `php.exe` 运行 Composer 的安装器。请先确认 PHP 能单独运行（`php -v`），以及 getcomposer.org 可以访问，然后重新安装。
 
 ## 链接机器上已有的安装
 
