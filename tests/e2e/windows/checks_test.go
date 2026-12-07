@@ -14,7 +14,10 @@
 
 package windows
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // registryRecord is what reg query prints for the key of the runtime: the key, then the values
 // that the Redistributable writes, one per line, with the line breaks of Windows.
@@ -58,6 +61,60 @@ func TestRuntimeMinorOf(t *testing.T) {
 			}
 			if got != tc.want {
 				t.Fatalf("runtimeMinorOf = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
+// miseListing is what `mise ls --installed --json <tool>` prints for one installed version, in the
+// lines that mise 2026.12.4 prints, with the line breaks of Windows and the path of a run there.
+const miseListing = "[\r\n" +
+	"  {\r\n" +
+	"    \"version\": \"8.6.0\",\r\n" +
+	"    \"install_path\": \"C:\\\\mise with space\\\\data\\\\installs\\\\php-checkout\\\\8.6.0\",\r\n" +
+	"    \"installed\": true,\r\n" +
+	"    \"active\": false\r\n" +
+	"  }\r\n" +
+	"]\r\n"
+
+// TestMiseVersionOf checks the reading of the version that the install made, against the form that
+// mise prints, which the first case is, as captured from a run of mise 2026.12.4 on Linux. The
+// notes that mise writes to stderr come in the same output, and the one that the run of CI showed,
+// "timed out after 3.00s", holds a bracket of its own.
+func TestMiseVersionOf(t *testing.T) {
+	captured := "[\n" +
+		"  {\n" +
+		"    \"version\": \"1.2.3\",\n" +
+		"    \"install_path\": \"/tmp/m/data/installs/fake-checkout/1.2.3\",\n" +
+		"    \"installed\": true,\n" +
+		"    \"active\": false\n" +
+		"  }\n" +
+		"]\n"
+	note := "mise WARN  Failed to resolve tool version list for php-checkout: [--runtime] php-checkout@latest: timed out after 3.00s\r\n"
+	for _, tc := range []struct {
+		name, output, want string
+		fails              bool
+	}{
+		{"as captured from mise on Linux", captured, "1.2.3", false},
+		{"with the line breaks and the path of Windows", miseListing, "8.6.0", false},
+		{"a note before the array, with a bracket in it", note + miseListing, "8.6.0", false},
+		{"a note after the array", miseListing + note, "8.6.0", false},
+		{"no versions installed", "[]\r\n", "", true},
+		{"two versions installed", strings.Replace(miseListing, "]\r\n", ",\r\n  {\"version\": \"8.5.0\", \"installed\": true}\r\n]\r\n", 1), "", true},
+		{"a version that is not installed", strings.Replace(miseListing, "\"installed\": true", "\"installed\": false", 1), "", true},
+		{"an entry with no version", "[{\"installed\": true}]", "", true},
+		{"the form without a tool name, an object", "{\r\n  \"php-checkout\": [\r\n    {\"version\": \"8.6.0\", \"installed\": true}\r\n  ]\r\n}\r\n", "", true},
+		{"a note and no array", note, "", true},
+		{"nothing", "", "", true},
+		{"an array that stops short", miseListing[:40], "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := miseVersionOf(tc.output)
+			if (err != nil) != tc.fails {
+				t.Fatalf("miseVersionOf: error %v, want an error: %v", err, tc.fails)
+			}
+			if got != tc.want {
+				t.Fatalf("miseVersionOf = %q, want %q", got, tc.want)
 			}
 		})
 	}

@@ -16,6 +16,7 @@ package windows
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -362,20 +363,75 @@ func checkMiseInstall(s *session, env string) string {
 	return s.ok(env + `mise install ` + misePlugin + `@latest`)
 }
 
-// checkMisePHP checks the PHP that mise installed, as checkUse and checkRuntime check the one
-// that vfox installed: its version, its banner, its thread safety, the modules and the php.ini
-// that the plugin gives it, and composer. It returns the version.
-func checkMisePHP(s *session, env string) string {
-	s.t.Helper()
-	run := func(command string) string { return s.ok(env + `mise exec ` + misePlugin + `@latest -- ` + command) }
+// miseInstalled is what `mise ls --json` says of one installed version of a tool.
+type miseInstalled struct {
+	Version   string `json:"version"`
+	Installed bool   `json:"installed"`
+}
 
-	version := lastLine(run(`php -r 'echo PHP_VERSION;'`))
+// jsonArrayLine matches the start of a line that begins with a bracket, where the array of
+// `mise ls --json` begins. The notes that mise writes to stderr never begin a line with one.
+var jsonArrayLine = regexp.MustCompile(`(?m)^\[`)
+
+// miseVersionOf reads the version that the install made from the output of
+// `mise ls --installed --json <tool>`: a JSON array with an entry for each installed version, which
+// must be exactly one. The output of a step holds the notes that mise writes to stderr as well, so
+// the array is the part from the first line that begins with a bracket.
+func miseVersionOf(output string) (string, error) {
+	loc := jsonArrayLine.FindStringIndex(output)
+	if loc == nil {
+		return "", errors.New("the output of mise holds no list of installed versions")
+	}
+	var listed []miseInstalled
+	if err := json.NewDecoder(strings.NewReader(output[loc[0]:])).Decode(&listed); err != nil {
+		return "", fmt.Errorf("the list of installed versions is not JSON: %w", err)
+	}
+	if len(listed) != 1 {
+		return "", fmt.Errorf("mise lists %d installed versions, want the one that the install made", len(listed))
+	}
+	if !listed[0].Installed || listed[0].Version == "" {
+		return "", fmt.Errorf("mise lists %+v, which is not an installed version", listed[0])
+	}
+	return listed[0].Version, nil
+}
+
+// checkMiseVersion asks mise which version the install made, and checks that it is a release.
+// mise lists what is installed from the folders that it keeps, so this makes no request.
+func checkMiseVersion(s *session, env string) string {
+	s.t.Helper()
+	out := s.ok(env + `mise ls --installed --json ` + misePlugin)
+	version, err := miseVersionOf(out)
+	if err != nil {
+		s.t.Fatalf("%v:\n%s", err, out)
+	}
 	pattern, err := common.VersionPattern("latest")
 	if err != nil {
 		s.t.Fatal(err)
 	}
 	if !pattern.MatchString(version) {
 		s.t.Fatalf("mise installed PHP %q, which is not a release", version)
+	}
+	return version
+}
+
+// checkMisePHP checks the PHP that mise installed, as checkUse and checkRuntime check the one
+// that vfox installed: its version, its banner, its thread safety, the modules and the php.ini
+// that the plugin gives it, and composer. It returns the version.
+//
+// The checks run the version that the install made, by its number, and not "latest".
+// `mise exec php-checkout@latest` asks the plugin for all its releases on every call, which are
+// requests to windows.php.net, and mise allows them 3 seconds and no retry. When the answer is slow,
+// mise prints "timed out after 3.00s" and runs the command with no PHP on the PATH, so a check
+// would fail for a slow server, not for the plugin. An installed version needs no request.
+func checkMisePHP(s *session, env string) string {
+	s.t.Helper()
+	version := checkMiseVersion(s, env)
+	run := func(command string) string {
+		return s.ok(env + `mise exec ` + misePlugin + `@` + version + ` -- ` + command)
+	}
+
+	if got := lastLine(run(`php -r 'echo PHP_VERSION;'`)); got != version {
+		s.t.Fatalf("mise installed PHP %s, and php says %q", version, got)
 	}
 	s.t.Logf("mise installed PHP %s", version)
 

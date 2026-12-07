@@ -59,11 +59,12 @@ function Assert-That {
     Write-Output "PASS $Message"
 }
 
-# Runs a program of the PHP that mise installed. mise writes its own notes to stderr, so the
-# value that a step wants is what the program printed to stdout.
+# Runs a program of the PHP that mise installed, as the version that the install made, which is
+# $spec once the install has run. mise writes its own notes to stderr, so the value that a step
+# wants is what the program printed to stdout.
 function Invoke-Php {
     param([Parameter(Mandatory)] [string[]] $Command)
-    return @(& mise exec "$tool@latest" -- @Command)
+    return @(& mise exec $spec -- @Command)
 }
 
 Write-Output "mise $((& mise --version) -join ' '), everything under '$Dir' (a space in it: $($Dir.Contains(' ')))"
@@ -71,10 +72,22 @@ Write-Output "mise $((& mise --version) -join ' '), everything under '$Dir' (a s
 & mise plugins link $tool $plugin
 & mise install "$tool@latest"
 
-$version = (Invoke-Php 'php', '-r', 'echo PHP_VERSION;') | Select-Object -Last 1
-Assert-That ($version -match '^\d+\.\d+\.\d+$') "mise installed a PHP release: $version" $version
+# Everything after the install runs the version that it made, by its number, and not "latest".
+# `mise exec php-checkout@latest` asks the plugin for all its releases on every call, which are
+# requests to windows.php.net, and mise allows them 3 seconds and no retry. When the answer is slow,
+# mise prints "timed out after 3.00s" and runs the command with no PHP on the PATH, so a check would
+# fail for a slow server, not for the plugin. mise lists what is installed from its own folders,
+# which needs no request, and an installed version needs none either.
+$installed = @(& mise ls --installed --json $tool | ConvertFrom-Json)
+Assert-That ($installed.Count -eq 1) "mise lists one installed version of $tool" "$($installed.Count) versions: $(($installed | ForEach-Object { $_.version }) -join ', ')"
+$version = $installed[0].version
+Assert-That ($version -match '^\d+\.\d+\.\d+$') "mise installed a PHP release: $version" "$version"
+$spec = "$tool@$version"
 
-$where = (& mise where "$tool@latest" | Select-Object -Last 1)
+$reported = (Invoke-Php 'php', '-r', 'echo PHP_VERSION;') | Select-Object -Last 1
+Assert-That ($reported -eq $version) 'php says the version that mise installed' "$reported, want $version"
+
+$where = (& mise where $spec | Select-Object -Last 1)
 Assert-That ($where.StartsWith($env:MISE_DATA_DIR)) 'PHP is in the folder that was given to mise' "$where, want it under $env:MISE_DATA_DIR"
 
 $banner = (Invoke-Php 'php', '-v') -join "`n"
