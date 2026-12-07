@@ -62,3 +62,25 @@ func TestRuntimeMinorOf(t *testing.T) {
 		})
 	}
 }
+
+// TestLastLine checks the reading of one value out of the output of a mise step. mise writes its
+// own notes to the stream of the program that it runs, so the value is the last line, and a note
+// that comes after a blank line or before the value must not be taken for it.
+func TestLastLine(t *testing.T) {
+	for _, tc := range []struct {
+		name, out, want string
+	}{
+		{"the value alone", "8.6.0", "8.6.0"},
+		{"the value and a line break", "8.6.0\r\n", "8.6.0"},
+		{"a note before the value", "mise WARN php installed but not activated\r\n8.6.0\r\n", "8.6.0"},
+		{"blank lines after the value", "8.6.0\r\n\r\n\r\n", "8.6.0"},
+		{"the value of a flag", "mise note\n1", "1"},
+		{"nothing", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := lastLine(tc.out); got != tc.want {
+				t.Fatalf("lastLine(%q) = %q, want %q", tc.out, got, tc.want)
+			}
+		})
+	}
+}

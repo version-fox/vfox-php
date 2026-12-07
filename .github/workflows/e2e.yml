@@ -83,6 +83,37 @@ jobs:
       - run: go test -v -timeout 55m -run TestE2E ./windows
         working-directory: tests/e2e
 
+  # mise runs the plugin on another Lua than vfox does, and on Windows the two differ: mise opens
+  # a file in text mode, decodes the body of http.get as UTF-8 and hands cmd.exe a command line
+  # of its own. This job installs PHP with mise on the runner, which has the Visual C++ runtime.
+  # The container suite above installs it with mise as well, on machines that have none or an
+  # older one, so that run shares the image that e2e-windows builds, and this job needs no image.
+  e2e-windows-mise:
+    if: github.repository == 'version-fox/vfox-php'
+    name: Windows (mise)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # The release is pinned by its version and by the sha256 of mise.exe, as vfox and PowerShell
+      # are pinned in the Windows image, which carries the same release: TestMisePinsAgree checks
+      # it. There is nothing worth caching: the install of PHP is what the job tests, and the
+      # download of mise takes a few seconds.
+      - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5
+        with:
+          version: 2026.12.4
+          sha256: ccab8289f1629ca65ea1d73693d2a6f5b61d015d13b5203670d7de30de713be5
+          install: false
+          cache: false
+      - name: Install PHP with mise, in a folder with no space
+        shell: pwsh
+        run: ./tests/e2e/windows/mise-runner.ps1 -Dir "$env:RUNNER_TEMP\mise-plain"
+      - name: Install PHP with mise, in a folder with a space
+        shell: pwsh
+        run: ./tests/e2e/windows/mise-runner.ps1 -Dir "$env:RUNNER_TEMP\mise with space"
+
   e2e-macos:
     if: github.repository == 'version-fox/vfox-php'
     name: macOS (native)

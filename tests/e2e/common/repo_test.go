@@ -137,3 +137,56 @@ func TestDocLinksResolve(t *testing.T) {
 		}
 	}
 }
+
+// miseStep returns the text of the step that installs mise in the workflow, up to the next step.
+func miseStep(t *testing.T, workflow string) string {
+	t.Helper()
+	i := strings.Index(workflow, "jdx/mise-action@")
+	if i < 0 {
+		t.Fatal("the E2E workflow has no step that uses jdx/mise-action")
+	}
+	step := workflow[i:]
+	if j := strings.Index(step, "\n      - "); j >= 0 {
+		step = step[:j]
+	}
+	return step
+}
+
+// TestMisePinsAgree checks that the mise in the Windows image and the mise that the Windows (mise)
+// job installs are one release. Each pins its own copy, the Dockerfile with the sha256 of the
+// archive and the workflow with the sha256 of mise.exe, and a release moved in one place only
+// would make the two runs test different versions without anything saying so.
+func TestMisePinsAgree(t *testing.T) {
+	root, err := RepoRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func(parts ...string) string {
+		t.Helper()
+		data, err := os.ReadFile(filepath.Join(append([]string{root}, parts...)...))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	dockerfile := read("tests", "e2e", "windows", "Dockerfile")
+	step := miseStep(t, read(".github", "workflows", "e2e.yml"))
+
+	image := regexp.MustCompile(`(?m)^ARG MISE_VERSION=(\S+)\s*$`).FindStringSubmatch(dockerfile)
+	if image == nil {
+		t.Fatal("the Windows Dockerfile pins no MISE_VERSION")
+	}
+	if !regexp.MustCompile(`(?m)^ARG MISE_SHA256=[0-9a-f]{64}\s*$`).MatchString(dockerfile) {
+		t.Error("the Windows Dockerfile pins no sha256 of the mise archive, MISE_SHA256")
+	}
+	action := regexp.MustCompile(`(?m)^\s+version: (\S+)\s*$`).FindStringSubmatch(step)
+	if action == nil {
+		t.Fatal("the mise step of the E2E workflow pins no version")
+	}
+	if !regexp.MustCompile(`(?m)^\s+sha256: [0-9a-f]{64}\s*$`).MatchString(step) {
+		t.Error("the mise step of the E2E workflow pins no sha256 of mise.exe")
+	}
+	if image[1] != action[1] {
+		t.Errorf("the Windows image carries mise %s, and the Windows (mise) job installs mise %s: move them together", image[1], action[1])
+	}
+}

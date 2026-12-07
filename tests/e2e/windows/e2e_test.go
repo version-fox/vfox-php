@@ -90,6 +90,17 @@ func TestE2E(t *testing.T) {
 		defer func() { <-sem }()
 		runOlderRuntime(ctx, t, image)
 	})
+	for _, r := range []miseRun{
+		{name: "mise_no_runtime", dir: `C:\mise-plain`},
+		{name: "mise_older_runtime", dir: `C:\mise with space`, older: true},
+	} {
+		t.Run(r.name, func(t *testing.T) {
+			t.Parallel()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			runMise(ctx, t, image, r)
+		})
+	}
 }
 
 // buildImage builds the image the way docker build does: the checkout is the
@@ -202,6 +213,65 @@ func runOlderRuntime(ctx context.Context, t *testing.T, image string) {
 	version := checkUse(s, "latest")
 	checkRuntime(s, version)
 	t.Logf("php@latest: all checks passed on the older runtime (%s)", strings.TrimSpace(version))
+}
+
+// miseRun is one run with mise: the folder that mise keeps its files in, and whether the machine
+// has an older Visual C++ runtime than the latest PHP needs, or none.
+type miseRun struct {
+	name  string
+	dir   string
+	older bool
+}
+
+// runMise installs the latest PHP with mise, which runs the plugin on another Lua than vfox does,
+// on a machine with no Visual C++ runtime, or with the runtime of Visual Studio 2022. Three bugs of
+// the plugin showed under mise only, and the E2E runs of vfox could not see them: the Composer
+// installer written in text mode, which Windows gives CRLF line breaks and so a failing sha384;
+// the installer of the runtime fetched with http.get, whose body mise decodes as UTF-8 text; and
+// the batch files, which cmd.exe cannot start from a path with a space when the line begins with a
+// quote. The folder of mise holds no space in one run and a space in the other, as the folders of
+// a user name with a space do.
+func runMise(ctx context.Context, t *testing.T, image string, r miseRun) {
+	t.Helper()
+
+	s, cancel := startSession(ctx, t, image, r.name, r.name)
+	defer cancel()
+
+	machine := "no runtime"
+	if r.older {
+		machine = "an older runtime"
+	}
+	t.Logf("=== php@latest with mise on a machine with %s, in %q ===", machine, r.dir)
+
+	env := miseEnv(r.dir)
+	before := 0
+	if r.older {
+		installOlderRuntime(s)
+		before = recordedRuntimeMinor(s)
+		if before >= vs2026Minor {
+			t.Fatalf("the runtime of Visual Studio 2022 is 14.%d, which is not older than 14.%d, where Visual Studio 2026 starts", before, vs2026Minor)
+		}
+		t.Logf("the registry records the runtime 14.%d before the install", before)
+	} else {
+		checkRuntimeOnPath(s, false)
+	}
+
+	install := checkMiseInstall(s, env)
+	checkRedistInstalled(s, install)
+	after := recordedRuntimeMinor(s)
+	if after < vs2026Minor {
+		t.Fatalf("the registry records the runtime 14.%d after the install, want 14.%d or later, which the latest PHP needs", after, vs2026Minor)
+	}
+	if r.older && after <= before {
+		t.Fatalf("the registry records 14.%d after the install, which is not newer than the 14.%d it recorded before", after, before)
+	}
+	t.Logf("the registry records the runtime 14.%d after the install", after)
+	if !r.older {
+		checkRuntimeOnPath(s, true)
+	}
+
+	version := checkMisePHP(s, env)
+	t.Logf("%s: all checks passed (%s)", r.name, version)
 }
 
 // runOne starts the container of one combo and runs its checks in order: the

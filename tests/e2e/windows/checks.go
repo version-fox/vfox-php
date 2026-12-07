@@ -329,3 +329,65 @@ func checkSearch(ctx context.Context, s *session, version string, attempts int) 
 		s.t.Fatal(err)
 	}
 }
+
+// miseEnv starts a step that runs mise: it puts mise on the PATH, and keeps everything that mise
+// stores under dir, so that dir decides whether the folders of mise hold a space, as the folders
+// of a user name with a space do. MISE_YES answers the questions that mise would ask.
+func miseEnv(dir string) string {
+	return fmt.Sprintf(`$env:PATH = 'C:\mise-bin;' + $env:PATH; `+
+		`$env:MISE_DATA_DIR = '%[1]s\data'; $env:MISE_CONFIG_DIR = '%[1]s\config'; `+
+		`$env:MISE_CACHE_DIR = '%[1]s\cache'; $env:MISE_STATE_DIR = '%[1]s\state'; `+
+		`$env:MISE_YES = '1'; `, dir)
+}
+
+// lastLine returns the last line of out that is not empty. mise writes its own notes to the
+// same stream as the program that it runs, so a step that wants one value reads the last line.
+func lastLine(out string) string {
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	return strings.TrimSpace(lines[len(lines)-1])
+}
+
+// checkMiseInstall links the plugin of this checkout into mise, and installs the latest PHP
+// with it, which is what `mise install php@latest` does for a user of the plugin. It returns
+// the output of the install.
+func checkMiseInstall(s *session, env string) string {
+	s.t.Helper()
+	s.ok(env + `mise plugins link php 'C:\plugin'`)
+	return s.ok(env + `mise install php@latest`)
+}
+
+// checkMisePHP checks the PHP that mise installed, as checkUse and checkRuntime check the one
+// that vfox installed: its version, its banner, its thread safety, the modules and the php.ini
+// that the plugin gives it, and composer. It returns the version.
+func checkMisePHP(s *session, env string) string {
+	s.t.Helper()
+	run := func(command string) string { return s.ok(env + `mise exec php@latest -- ` + command) }
+
+	version := lastLine(run(`php -r 'echo PHP_VERSION;'`))
+	pattern, err := common.VersionPattern("latest")
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	if !pattern.MatchString(version) {
+		s.t.Fatalf("mise installed PHP %q, which is not a release", version)
+	}
+	s.t.Logf("mise installed PHP %s", version)
+
+	if banner := run(`php -v`); !strings.Contains(banner, "PHP "+version+" (cli)") {
+		s.t.Fatalf("php -v does not say PHP %s (cli):\n%s", version, banner)
+	}
+	// The plugin lists TS builds under the plain version, so this one is thread-safe.
+	if zts := lastLine(run(`php -r 'echo (int) PHP_ZTS;'`)); zts != "1" {
+		s.t.Fatalf("PHP_ZTS = %q for the plain version, want 1 (thread-safe)", zts)
+	}
+	if modules := run(`php -m`); len(common.MissingModules(modules, common.WindowsModules...)) > 0 {
+		s.t.Fatalf("php -m lacks %v:\n%s", common.MissingModules(modules, common.WindowsModules...), modules)
+	}
+	if ini := lastLine(run(`php -r 'echo php_ini_loaded_file();'`)); !strings.HasSuffix(strings.ToLower(ini), `\php.ini`) {
+		s.t.Fatalf("php loads %q, want the php.ini the plugin wrote", ini)
+	}
+	if out := run(`composer --version`); !strings.Contains(out, "Composer version") {
+		s.t.Fatalf("composer --version printed %q", out)
+	}
+	return version
+}
