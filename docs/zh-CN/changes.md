@@ -4,6 +4,17 @@
 
 每个版本改了什么。日期以 UTC 计，是每个版本在 GitHub 上发布的那一天。0.3.0 之前的版本见 [GitHub Releases 页面](https://github.com/version-fox/vfox-php/releases)。
 
+## 未发布
+
+- Windows：Composer 安装器现在按下载到的原始字节写入磁盘。此前它以文本模式写入，在 mise 于 Windows 上运行的 Lua 中，这会把每个 LF 变成 CRLF，使它的 sha384 对不上，安装因 `The Composer installer does not match the sha384 that Composer publishes` 而停止（[#41](https://github.com/version-fox/vfox-php/issues/41)）。
+- Windows：除了注册表中没有记录运行库之外，注册表中记录的 Visual C++ v14 Redistributable 比构建 `php.exe` 的 Visual C++ 工具集更旧时，安装也会补装它。PHP 8.6 由 Visual Studio 2026（工具集 14.51）构建，而插件从 `aka.ms/vs/17` 安装的是 Visual Studio 2022 的运行库（14.44），所以 PHP 8.6 的 `php.exe` 无法启动，`vfox install php@latest` 因 `php.exe does not start` 而失败。现在插件从 `https://aka.ms/vc14/vc_redist.x64.exe`（x86 版 PHP 用 `vc_redist.x86.exe`）下载最新的 v14 Redistributable，这也是 windows.php.net 给出的链接。工具集取自 `php.exe` 的 PE 头中的链接器版本；读不到它或注册表中的版本时，安装照旧进行。
+- Windows：运行库的安装器改用 `http.download_file` 下载，它按字节原样写入文件。`http.get` 返回的是文本，mise 会按 UTF-8 解码，这会改写可执行文件中每个不是有效 UTF-8 的字节，安装器因此永远无法通过签名核对。没有 `http.download_file` 的 0.4.0 之前的 vfox 仍然使用 `http.get`。下载失败的错误信息现在会说明失败的原因。
+- Windows：安装过程中的批处理文件改用 `call "<路径>"` 启动。在 mise 下，路径含空格（例如用户名带空格的用户目录）时，`cmd.exe` 根本无法运行它们，每次安装都会以 `php.exe does not start` 停止。vfox（1.0.13 及以后）用 `cmd /d /c` 运行命令，mise 用 `cmd /s /c "..."`，所以以引号开头的命令行在两者中的解析并不一致。
+- Windows：无法写入 `composer.bat` 时安装会失败，与写入其他文件失败时一样，不再在没有 `composer` 命令的情况下结束。
+- 开发：Windows E2E 除 vfox 外也用 mise 安装 PHP，上面三个只在 mise 下出现的 bug 它都能发现。再加两个容器用 mise 安装最新的 PHP，分别在没有 Visual C++ 运行库的机器上，和装有 Visual Studio 2022 运行库的机器上；另有一个 Windows (mise) job 用 `jdx/mise-action` 在 runner 上安装。这两个容器与其他运行共用镜像，所以只多约一分钟。
+- Linux 和 macOS：PHP 5.3 到 5.5 中最旧的发布版本（5.3.2 到 5.3.26、5.4.0 到 5.4.21 以及 5.5.0 到 5.5.4）改从 `museum.php.net` 下载。`www.php.net/distributions` 没有它们，所以 `vfox search` 列出的这 52 个版本在 `vfox install` 时都会得到 404。php.net 为这些版本公布的是 md5 而不是 sha256，vfox 用它校验下载的文件。
+- Linux：构建不再要求系统有 `curl` 程序。构建改用 Lua 之后，Composer 的安装器由 vfox 的 HTTP 模块下载，所以没有 `curl` 的系统会被无谓地拒绝。
+
 ## 0.3.4（2026-11-17）
 
 - Linux 和 macOS：插件只传入所构建的 PHP 版本所接受的 configure 选项，覆盖 PHP 5.3 到 8.5。此前每个版本都会传入全部选项。configure 会忽略它不认识的选项，但会发出警告，因此 PHP 8 的构建会打印 PHP 8 已不再有的选项的警告，例如 `--enable-wddx`、`--with-xmlrpc` 和 `--with-mysql`。构建得到的扩展不变。

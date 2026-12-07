@@ -13,6 +13,7 @@ The offline Lua tests, including those of the build, run in the Test Plugin work
 | Linux amd64 | `ubuntu-latest` | Go test, on the runner's Docker |
 | Linux arm64 | `ubuntu-26.04-arm` | the same |
 | Windows x64 | `windows-latest` | Go test, on the runner's Docker in Windows-container mode |
+| Windows x64, mise | `windows-latest` | no containers: the workflow installs mise with `jdx/mise-action`, and `tests/e2e/windows/mise-runner.ps1` installs PHP with it |
 | macOS | `macos-latest` | no containers: the workflow installs PHP on the runner |
 
 The E2E workflow runs on pull requests, on pushes to `main`, once a week and on demand.
@@ -64,7 +65,10 @@ Windows containers need a Windows host with Docker in Windows-container mode, an
 ```powershell
 cd tests\e2e
 go test -v -timeout 55m -run TestE2E .\windows
+go test -v -timeout 55m -run 'TestE2E/mise' .\windows   # only the runs with mise
 ```
+
+The image carries mise as well as vfox, pinned by version and sha256 in `tests/e2e/windows/Dockerfile`, which is where to move them. `mise-runner.ps1` is for the CI job and refuses to run elsewhere.
 
 ## What the suites check
 
@@ -81,6 +85,12 @@ For each PHP version, in this order:
 
 On Linux, one more run uses a `VFOX_HOME` with a space, `/root/vfox home`, and builds PHP without PCRE JIT. It runs the same checks as the other runs. It also checks that the install path links to a build directory without spaces, and that `vfox uninstall` removes both the link and the build directory. The run then copies its PHP to `/opt/php-system`, uninstalls vfox's copy, and checks that `vfox link --detect -y php` links the copy, that vfox runs it, and that uninstalling the link leaves the copy in place. The Windows suite does the same with the TS build in `C:\php-system`, for each PHP version.
 
+On Windows, one more container installs the Visual C++ runtime of Visual Studio 2022 (14.44) first, with the installer from Microsoft. That is the runtime that earlier versions of the plugin installed on a machine that had none. PHP 8.6 is built with 14.51 and does not start with it. The run checks that the registry records the runtime with the `Installed` and `Minor` values that the plugin reads, that `vfox install php@latest` takes it for too old and installs the latest over it (the output shows the helper), that the registry then records a newer runtime, and that PHP starts and passes the checks of step 6. The other runs start with no runtime, so they never read a recorded one.
+
+On Windows, two more containers install the latest PHP with mise instead of vfox, with the checkout linked as the plugin under the name `php-checkout` (`mise plugins link php-checkout C:\plugin`). It is not linked as `php`, because mise has a `php` plugin built in, which a folder of that name overrides, with a warning: if mise changed that, the runs could test another plugin and still pass. mise runs the plugin on another Lua than vfox does, and three bugs showed under mise only, which the runs of vfox could not see: the Composer installer written with CRLF line breaks, so that its sha384 failed; the installer of the runtime damaged by the UTF-8 decoding that mise's `http.get` applies to a body; and batch files that `cmd.exe` could not start from a path with a space. One container has no Visual C++ runtime, and mise keeps its files in a folder with no space. The other has the runtime of Visual Studio 2022 (14.44) and a folder with a space. Each checks that the install ran the helper, that the registry then records 14.51 or later, and that PHP starts under `mise exec` with `PHP_ZTS` equal to 1, `openssl` loaded, the `php.ini` that the plugin wrote, and `composer` working. The checks that follow the install run the version that it made, by its number, and not `latest`: `mise exec php-checkout@latest` asks the plugin for all its releases on every call, which are requests to windows.php.net, and mise allows them 3 seconds and no retry. When the answer is slow, mise runs the command with no PHP on the PATH, so a check would fail for a slow server, not for the plugin. The same holds for the job below. They share the image of the other runs, so they add no download of the base image and no build.
+
+The Windows (mise) job installs mise on the runner with `jdx/mise-action`, pinned by version and by the sha256 of `mise.exe`, and runs `mise-runner.ps1` twice, with a folder with no space and with a folder with a space. The runner has the Visual C++ runtime, so the job covers the rest of the plugin under mise, and it needs no image: it takes about a minute. Nothing is cached, since the install of PHP is what it tests. `TestMisePinsAgree` checks that the image and the job use one mise release.
+
 ## Local checks
 
 The lint, format and license checks run in the dev container, and the commands are in [development](development.md#local-checks). The license checks also run as containers, on a host without the tools:
@@ -93,4 +103,4 @@ docker run --rm -v "$PWD:/src" ghcr.io/google/addlicense:v1.2.0 -check -f .licen
 
 - The Linux arm64 job and the Windows job run only in CI. The dev container covers Linux amd64, and the Windows suite needs a Windows host.
 - The macOS job installs PHP on the runner. The Test Plugin job checks the build's options against the runner's Homebrew, which Linux does not have.
-- The suites test one vfox release, the one in the image, not `main`.
+- The suites test one vfox release, the one in the image, not `main`. The runs with mise test one mise release, pinned the same way, and only on Windows.

@@ -67,7 +67,11 @@ PHP 7.x 和 8.0 需要 OpenSSL 1.1，而 Homebrew 已不再通过常规的 formu
 
 ### `The Visual C++ Redistributable is not installed, and it could not be downloaded`
 
-注册表中没有记录该运行库时，插件会从 aka.ms 下载 Microsoft Visual C++ 2015-2022 Redistributable。下载失败，所以安装在写入任何内容之前就停止了。请检查网络和代理，然后重新安装。若想自己安装，请从 [Microsoft](https://aka.ms/vs/17/release/vc_redist.x64.exe) 安装 x64 版（x86 版 PHP 则安装 `vc_redist.x86.exe`），然后重新安装 PHP。错误信息中会给出适用于你的 PHP 的构建。
+注册表中没有记录该运行库时，插件会从 aka.ms 下载 Microsoft Visual C++ v14 Redistributable。下载失败，所以安装在写入任何内容之前就停止了。失败的原因写在地址后面的括号里。请检查网络和代理，然后重新安装。若想自己安装，请从 [Microsoft](https://aka.ms/vc14/vc_redist.x64.exe) 安装 x64 版（x86 版 PHP 则安装 `vc_redist.x86.exe`），然后重新安装 PHP。错误信息中会给出适用于你的 PHP 的构建。
+
+### `The Visual C++ Redistributable is older than this PHP needs`
+
+注册表中记录了运行库，但它比构建这个 PHP 的 Visual C++ 工具集更旧。例如 PHP 8.6 需要 14.51 或更新的运行库，而 Visual Studio 2022 的运行库是 14.44。插件尝试安装最新版，但下载失败。其余情况与上面相同：安装在写入任何内容之前就停止了，请检查网络和代理后重新安装，或按错误信息中的链接自己安装该构建。
 
 ### `Windows did not start the Visual C++ Redistributable installer`
 
@@ -87,7 +91,7 @@ Windows PowerShell 在核对或运行安装程序之前就失败了，所以插�
 
 ### `php.exe does not start`
 
-注册表已记录该运行库（或刚刚安装了它），但 `php.exe` 仍无法启动。请重启 Windows，然后重新安装 PHP。如果仍然失败，请在“应用和功能”中修复 Redistributable（x64 或 x86 项），然后重新安装 PHP。
+注册表已记录该运行库（或刚刚安装了它），但 `php.exe` 仍无法启动。请重启 Windows，然后重新安装 PHP。如果仍然失败，请从 [Microsoft](https://aka.ms/vc14/vc_redist.x64.exe) 安装最新的 Redistributable（x86 版 PHP 则安装 `vc_redist.x86.exe`），或在“应用和功能”中修复它（x64 或 x86 项），然后重新安装 PHP。
 
 ### `The Composer installer does not match the sha384 that Composer publishes`
 
@@ -95,7 +99,7 @@ Windows PowerShell 在核对或运行安装程序之前就失败了，所以插�
 
 ### `The code execution cannot proceed because VCRUNTIME140.dll was not found`
 
-你自己启动 `php.exe` 时，如果该 PHP 缺少 Microsoft Visual C++ Redistributable，Windows 会显示这条提示。请从 [Microsoft](https://aka.ms/vs/17/release/vc_redist.x64.exe) 安装 x64 版（x86 版 PHP 则安装 `vc_redist.x86.exe`），然后重新运行 PHP。`vfox install` 会在安装过程中补装它。
+你自己启动 `php.exe` 时，如果该 PHP 缺少 Microsoft Visual C++ Redistributable，Windows 会显示这条提示。请从 [Microsoft](https://aka.ms/vc14/vc_redist.x64.exe) 安装 x64 版（x86 版 PHP 则安装 `vc_redist.x86.exe`），然后重新运行 PHP。`vfox install` 会在安装过程中补装它。
 
 ### `Failed to install composer.`
 

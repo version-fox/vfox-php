@@ -52,17 +52,104 @@ local function fetch_or_fail(url)
     return resp.body
 end
 
--- The Redistributable records the runtime under this key, with Installed set to 0x1.
+-- The latest Visual C++ v14 Redistributable, which is where windows.php.net sends the users of
+-- PHP 8.6. It runs what every Visual C++ 14 toolset builds, from Visual Studio 2015 to 2026.
+-- The aka.ms/vs/17 link that the install used stops at the runtime of Visual Studio 2022, which
+-- is 14.44, and PHP 8.6 is built with Visual Studio 2026, which is 14.51.
+local function redist_url(arch)
+    return "https://aka.ms/vc14/vc_redist." .. arch .. ".exe"
+end
+
+-- The first line of an error, without the Lua traceback that mise puts after the reason.
+local function reason_of(err)
+    return (tostring(err):match("^[^\r\n]*"))
+end
+
+-- Downloads url into filename, byte for byte, and returns nil, or the reason that it failed.
+-- The runtime's installer is an executable, and http.get cannot carry one: mise decodes its
+-- body as UTF-8 text, which rewrites every byte that is not valid UTF-8. http.download_file
+-- writes the bytes as they arrive. vfox returns the reason that it failed, and mise raises it.
+-- vfox before 0.4.0 has no http.download_file, but its http.get returns the bytes as they are.
+local function download_to(url, filename)
+    if http.download_file == nil then
+        local resp, err = http.get({ url = url })
+        if err ~= nil or resp == nil then
+            return reason_of(err or "no response")
+        end
+        if resp.status_code ~= 200 then
+            return "HTTP " .. tostring(resp.status_code)
+        end
+        local _, write_err = util.write_binary_file(filename, resp.body)
+        return write_err
+    end
+    -- A failure is raised (mise) or returned (vfox); nothing comes back when the file was written.
+    local ok, err = pcall(http.download_file, { url = url }, filename)
+    if not ok or err ~= nil then
+        return reason_of(err)
+    end
+    return nil
+end
+
+-- What the registry records of the Redistributable: whether the runtime is installed, and its
+-- minor version, which is 44 for 14.44. The minor version is nil when the registry gives none.
+-- The runtime is recorded under this key, with Installed set to 0x1, and with its version in
+-- the Minor value and in the Version value, as v14.44.35211.00.
 -- A 32-bit build reads the x86 record through the 32-bit view of the registry.
-local function redist_installed(arch)
+local function redist_record(arch)
     local key = "HKLM\\SOFTWARE\\Microsoft\\VisualStudio\\14.0\\VC\\Runtimes\\" .. (arch == "x86" and "X86" or "X64")
-    local handle = io.popen('reg query "' .. key .. '" /v Installed 2>nul', "r")
+    local handle = io.popen('reg query "' .. key .. '" 2>nul', "r")
     if not handle then
-        return false
+        return false, nil
     end
     local output = handle:read("*a") or ""
     handle:close()
-    return output:match("REG_DWORD%s+0x1%s") ~= nil
+    local installed = output:match("Installed%s+REG_DWORD%s+0x(%x+)")
+    if installed == nil or tonumber(installed, 16) ~= 1 then
+        return false, nil
+    end
+    local minor = output:match("Minor%s+REG_DWORD%s+0x(%x+)")
+    if minor ~= nil then
+        return true, tonumber(minor, 16)
+    end
+    minor = output:match("Version%s+REG_SZ%s+v?%d+%.(%d+)")
+    return true, minor and tonumber(minor)
+end
+
+-- The minor version of the Visual C++ toolset that built exe: 44 for 14.44, 51 for 14.51. The
+-- runtime must be at least as new, and it is the linker version in the PE header that tells:
+-- the DOS header holds the offset of the "PE" signature at 0x3C, the COFF header takes 20
+-- bytes after it, and the optional header begins with a 2-byte magic and the linker version.
+-- Returns nil when exe cannot be read, is not a PE file, or was not linked by toolset 14.
+local function toolset_minor(exe)
+    local file = io.open(exe, "rb")
+    if file == nil then
+        return nil
+    end
+    local head = file:read(4096)
+    file:close()
+    if head == nil or #head < 0x40 or head:sub(1, 2) ~= "MZ" then
+        return nil
+    end
+    local b1, b2, b3, b4 = head:byte(0x3D, 0x40)
+    local offset = b1 + b2 * 256 + b3 * 65536 + b4 * 16777216
+    if head:sub(offset + 1, offset + 4) ~= "PE\0\0" then
+        return nil
+    end
+    local major, minor = head:byte(offset + 27, offset + 28)
+    if major ~= 14 then
+        return nil
+    end
+    return minor
+end
+
+-- Runs a batch file of dir, and returns its exit status. The command starts with call, not
+-- with a quote. cmd.exe takes off the first and the last quote of a /c command line that
+-- starts with one, and vfox and mise hand the line over differently: vfox runs cmd /d /c line,
+-- and mise runs cmd /s /c "line". A line that starts with a quoted path, which holds a space,
+-- is read as intended by one of them only. A line that starts with call is run as it is written
+-- by both.
+local function run_batch(dir, name)
+    return os.execute('call "' .. dir .. "\\" .. name .. '"')
 end
 
 -- Returns true when php.exe starts. It needs the runtime, so it runs after the runtime
@@ -73,7 +160,7 @@ local function php_starts(path)
     if err ~= nil then
         error(err)
     end
-    local started = os.execute('""' .. startBat .. '""')
+    local started = run_batch(path, "php_start.bat")
     os.remove(startBat)
     return started == 0
 end
@@ -102,30 +189,35 @@ exit $process.ExitCode
 -- Downloads the runtime that matches the PHP build, and installs it. The download is
 -- not pinned, because Microsoft's redirect moves with each update: the installer must
 -- carry Microsoft's signature instead. Exit 3010 means the runtime is installed and a
--- restart is pending, so the php.exe check after this one decides.
-local function install_vc_redist(path, arch)
-    local url = "https://aka.ms/vs/17/release/vc_redist." .. arch .. ".exe"
+-- restart is pending, so the php.exe check after this one decides. outdated says that
+-- the registry records a runtime, which is older than php.exe needs.
+local function install_vc_redist(path, arch, outdated)
+    local url = redist_url(arch)
     local manual = string.format(
         "Install the %s build from %s yourself, then install PHP again. Composer was not installed.",
         arch,
         url
     )
-    local resp, err = http.get({ url = url })
-    if err ~= nil or resp == nil or resp.status_code ~= 200 then
+    local installer = path .. "\\vc_redist." .. arch .. ".exe"
+    local failure = download_to(url, installer)
+    if failure ~= nil then
+        os.remove(installer)
         error(
             string.format(
-                "The Visual C++ Redistributable is not installed, and it could not be downloaded from %s. %s",
+                "The Visual C++ Redistributable %s, and it could not be downloaded from %s (%s). %s",
+                outdated and "is older than this PHP needs" or "is not installed",
                 url,
+                failure,
                 manual
             )
         )
     end
 
-    local installer = path .. "\\vc_redist." .. arch .. ".exe"
     local script = path .. "\\install_vc_redist.ps1"
     local runBat = path .. "\\install_vc_redist.bat"
-    _, err = util.write_file(script, INSTALL_REDIST_PS1)
+    local _, err = util.write_file(script, INSTALL_REDIST_PS1)
     if err ~= nil then
+        os.remove(installer)
         error(err)
     end
     -- PowerShell 7 adds its modules to PSModulePath, which this process inherits, and
@@ -141,17 +233,14 @@ local function install_vc_redist(path, arch)
     )
     _, err = util.write_file(runBat, runCommand)
     if err ~= nil then
-        error(err)
-    end
-    -- The installer is an executable, so its bytes are written exactly as downloaded.
-    _, err = util.write_binary_file(installer, resp.body)
-    if err ~= nil then
+        os.remove(installer)
+        os.remove(script)
         error(err)
     end
     -- os.execute reports only 0 for success and 1 for any failure, so the exit status is
     -- read from the status file. A restart-pending exit (3010) reaches Lua as 1 otherwise.
     os.remove(statusFile)
-    os.execute('""' .. runBat .. '""')
+    run_batch(path, "install_vc_redist.bat")
     local status = util.read_file(statusFile)
     os.remove(runBat)
     os.remove(script)
@@ -185,12 +274,22 @@ function InstallComposerForWin(path)
     local arch = RUNTIME.archType == "386" and "x86" or "x64"
     -- php.exe is not run while the runtime is missing: without it, Windows reports the
     -- missing DLL in a message box, and the install must not wait for someone to close it.
-    if not redist_installed(arch) then
-        install_vc_redist(path, arch)
+    -- A runtime that is older than the toolset that built php.exe is installed over in the same
+    -- way, before php.exe is run: PHP 8.6.0, which 14.51 built, did not start with the 14.44 runtime.
+    -- When the version of the runtime, or php.exe, cannot be read, the rule is the old one: a
+    -- recorded runtime is taken as it is.
+    local recorded, minor = redist_record(arch)
+    local needed = toolset_minor(path .. "\\php.exe")
+    local outdated = recorded and needed ~= nil and minor ~= nil and minor < needed
+    if not recorded or outdated then
+        install_vc_redist(path, arch, outdated)
     end
     if not php_starts(path) then
         error(
-            "php.exe does not start. The PHP builds need the Microsoft Visual C++ 2015-2022 Redistributable: restart Windows and install PHP again. If it still fails, repair the Redistributable from Apps & Features. Composer was not installed."
+            string.format(
+                "php.exe does not start. The PHP builds need the Microsoft Visual C++ v14 Redistributable (2015-2026): restart Windows and install PHP again. If it still fails, install the latest Redistributable from %s, or repair the Redistributable from Apps & Features. Composer was not installed.",
+                redist_url(arch)
+            )
         )
     end
     local content, err = util.read_file(path .. "\\php.ini-development")
@@ -217,13 +316,14 @@ function InstallComposerForWin(path)
     -- The sha384 that Composer publishes, as lib/php_build.lua checks it on Linux and macOS.
     local expected = (fetch_or_fail("https://composer.github.io/installer.sig"):gsub("%s", ""))
     local setup = path .. "\\composer-setup.php"
-    _, err = util.write_file(setup, installer)
+    -- The hash is taken of the file, so its bytes are written exactly as downloaded. A text-mode
+    -- write turns every LF into CRLF on Windows, in the Lua that mise runs, and the hash check fails.
+    _, err = util.write_binary_file(setup, installer)
     if err ~= nil then
         error(err)
     end
 
-    -- Paths that hold spaces must be quoted, and a command line that starts with
-    -- a quoted path has to be wrapped in one more pair of quotes for cmd.exe.
+    -- Paths that hold spaces must be quoted in the batch files.
     local phpPath = '"' .. path .. '\\php.exe"'
     local setupPath = '"' .. setup .. '"'
     local installPath = '"' .. path .. '"'
@@ -237,7 +337,7 @@ function InstallComposerForWin(path)
     if err ~= nil then
         error(err)
     end
-    local verified = os.execute('""' .. verifyBat .. '""')
+    local verified = run_batch(path, "composer_verify.bat")
     os.remove(verifyBat)
     if verified ~= 0 then
         os.remove(setup)
@@ -249,14 +349,17 @@ function InstallComposerForWin(path)
     if err ~= nil then
         error(err)
     end
-    local code = os.execute('""' .. installBat .. '""')
+    local code = run_batch(path, "composer_install.bat")
     os.remove(installBat)
     os.remove(setup)
     if code ~= 0 then
         error("Failed to install composer.")
     end
 
-    util.write_file(path .. "\\composer.bat", '@php "%~dp0composer.phar" %*')
+    _, err = util.write_file(path .. "\\composer.bat", '@php "%~dp0composer.phar" %*')
+    if err ~= nil then
+        error(err)
+    end
 end
 
 function CompileInstallPHP(path, version, zts)

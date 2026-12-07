@@ -14,10 +14,10 @@
  limitations under the License.
 #>
 
-# Provisions the Windows E2E image (tests/e2e/windows/Dockerfile): PowerShell 7 and
-# vfox from its release. The image has no Visual C++ runtime, on purpose: the PHP
+# Provisions the Windows E2E image (tests/e2e/windows/Dockerfile): PowerShell 7, vfox
+# and mise from their releases. The image has no Visual C++ runtime, on purpose: the PHP
 # builds load it, and the install of the plugin must bring it in (see checks.go).
-# The versions and the sha256 of the PowerShell and vfox archives come from the
+# The versions and the sha256 of the PowerShell, vfox and mise archives come from the
 # Dockerfile's ARG lines, which are also the place to move them.
 
 $ErrorActionPreference = 'Stop'
@@ -59,8 +59,23 @@ if (-not $vfoxExe) { throw 'FAIL the vfox release has no vfox.exe' }
 Copy-Item -Path $vfoxExe.FullName -Destination (Join-Path $vfoxBin 'vfox.exe') -Force
 Remove-Item -Recurse -Force $vfoxExtract, $vfoxZip
 
+# mise goes to a directory of its own as well. Its archive holds mise\bin\mise.exe, and the
+# shim that mise puts beside it.
+$miseVersion = $env:MISE_VERSION
+$miseZip = Join-Path $env:TEMP 'mise.zip'
+$miseExtract = Join-Path $env:TEMP 'mise-extract'
+$miseBin = 'C:\mise-bin'
+Get-Pinned -Url "https://github.com/jdx/mise/releases/download/v${miseVersion}/mise-v${miseVersion}-windows-x64.zip" -Path $miseZip -Sha256 $env:MISE_SHA256
+New-Item -ItemType Directory -Force -Path $miseExtract, $miseBin | Out-Null
+tar.exe -xf $miseZip -C $miseExtract
+if ($LASTEXITCODE -ne 0) { throw 'FAIL the mise extraction exited non-zero' }
+$miseExe = Get-ChildItem -Path $miseExtract -Recurse -Filter mise.exe | Select-Object -First 1
+if (-not $miseExe) { throw 'FAIL the mise release has no mise.exe' }
+Copy-Item -Path (Join-Path $miseExe.DirectoryName '*') -Destination $miseBin -Force
+Remove-Item -Recurse -Force $miseExtract, $miseZip
+
 $machinePath = [Environment]::GetEnvironmentVariable('PATH', 'Machine')
-[Environment]::SetEnvironmentVariable('PATH', "$machinePath;$pwshHome;$vfoxBin", 'Machine')
+[Environment]::SetEnvironmentVariable('PATH', "$machinePath;$pwshHome;$vfoxBin;$miseBin", 'Machine')
 New-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -Name 'LongPathsEnabled' -Value 1 -PropertyType DWORD -Force | Out-Null
 
-Write-Output 'PASS the Windows E2E image has PowerShell 7 and vfox, and no Visual C++ runtime'
+Write-Output 'PASS the Windows E2E image has PowerShell 7, vfox and mise, and no Visual C++ runtime'

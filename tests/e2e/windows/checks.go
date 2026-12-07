@@ -16,8 +16,11 @@ package windows
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/version-fox/vfox-php/tests/e2e/common"
@@ -71,13 +74,74 @@ func checkInstall(s *session, spec string) string {
 	return s.ok(fmt.Sprintf(`Set-Location '%s'; vfox install 'php@%s'`, workDir, spec))
 }
 
-// vcRuntimeDLL is the Visual C++ 2015-2022 runtime file that the x64 PHP builds load.
+// vcRuntimeDLL is the Visual C++ v14 (2015-2026) runtime file that the x64 PHP builds load.
 const vcRuntimeDLL = "vcruntime140.dll"
 
 // redistHelper is the PowerShell script that the plugin's install runs, through a
 // batch file, to install the runtime. The batch file echoes its command, so the name
 // shows in the output of the install that runs it.
 const redistHelper = "install_vc_redist.ps1"
+
+const (
+	// olderRuntimeURL is the Visual C++ Redistributable of the Visual Studio 2022 channel. Its
+	// last build is 14.44, the runtime that earlier versions of the plugin installed.
+	olderRuntimeURL = "https://aka.ms/vs/17/release/vc_redist.x64.exe"
+	// vs2026Minor is the first minor version of the Visual C++ 14 runtime that comes with
+	// Visual Studio 2026, 14.50. PHP 8.6 is built with 14.51.
+	vs2026Minor = 50
+	// runtimeKey is where the Redistributable records the x64 runtime.
+	runtimeKey = `HKLM\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\X64`
+)
+
+// The values of runtimeKey that the plugin reads, in the form that reg query prints them, as
+// the patterns of hooks/post_install.lua read them. A match of either holds the hex digits.
+var (
+	runtimeInstalled = regexp.MustCompile(`Installed\s+REG_DWORD\s+0x([0-9a-fA-F]+)`)
+	runtimeMinor     = regexp.MustCompile(`Minor\s+REG_DWORD\s+0x([0-9a-fA-F]+)`)
+)
+
+// installOlderRuntime installs the runtime of Visual Studio 2022 the way a user does, with the
+// installer from Microsoft run silently. The image has none, so this is the runtime the registry
+// then records.
+func installOlderRuntime(s *session) {
+	s.t.Helper()
+	s.ok(fmt.Sprintf(`$installer = Join-Path $env:TEMP 'vc_redist_vs2022.x64.exe'; `+
+		`curl.exe -fsSL --retry 3 --retry-delay 5 --retry-all-errors -o $installer '%s'; `+
+		`$process = Start-Process -FilePath $installer -ArgumentList '/install', '/quiet', '/norestart' -Wait -PassThru; `+
+		`Remove-Item $installer -ErrorAction SilentlyContinue; `+
+		`if ($process.ExitCode -ne 0 -and $process.ExitCode -ne 3010) { throw ('the installer exited ' + $process.ExitCode) }`,
+		olderRuntimeURL))
+}
+
+// runtimeMinorOf reads the minor version of the runtime, 44 for 14.44, from the output of reg
+// query for runtimeKey. It fails when the registry does not record the runtime as installed, or
+// gives no Minor value, since the plugin could not read the runtime then.
+func runtimeMinorOf(output string) (int, error) {
+	if m := runtimeInstalled.FindStringSubmatch(output); m == nil || m[1] != "1" {
+		return 0, errors.New("the registry does not record the runtime as installed")
+	}
+	m := runtimeMinor.FindStringSubmatch(output)
+	if m == nil {
+		return 0, errors.New("the registry gives no Minor value for the runtime")
+	}
+	minor, err := strconv.ParseInt(m[1], 16, 32)
+	if err != nil {
+		return 0, fmt.Errorf("the Minor value 0x%s of the runtime is not a number: %w", m[1], err)
+	}
+	return int(minor), nil
+}
+
+// recordedRuntimeMinor reads the runtime that the registry records, as the plugin does, and
+// returns its minor version.
+func recordedRuntimeMinor(s *session) int {
+	s.t.Helper()
+	out := s.ok(fmt.Sprintf(`reg query '%s'`, runtimeKey))
+	minor, err := runtimeMinorOf(out)
+	if err != nil {
+		s.t.Fatalf("%v:\n%s", err, out)
+	}
+	return minor
+}
 
 // checkRedistInstalled checks that the install installed the runtime itself: its
 // output shows the helper that the plugin runs for that.
@@ -265,4 +329,127 @@ func checkSearch(ctx context.Context, s *session, version string, attempts int) 
 	if err != nil {
 		s.t.Fatal(err)
 	}
+}
+
+// miseEnv starts a step that runs mise: it puts mise on the PATH, and keeps everything that mise
+// stores under dir, so that dir decides whether the folders of mise hold a space, as the folders
+// of a user name with a space do. MISE_YES answers the questions that mise would ask.
+func miseEnv(dir string) string {
+	return fmt.Sprintf(`$env:PATH = 'C:\mise-bin;' + $env:PATH; `+
+		`$env:MISE_DATA_DIR = '%[1]s\data'; $env:MISE_CONFIG_DIR = '%[1]s\config'; `+
+		`$env:MISE_CACHE_DIR = '%[1]s\cache'; $env:MISE_STATE_DIR = '%[1]s\state'; `+
+		`$env:MISE_YES = '1'; `, dir)
+}
+
+// lastLine returns the last line of out that is not empty. mise writes its own notes to the
+// same stream as the program that it runs, so a step that wants one value reads the last line.
+func lastLine(out string) string {
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	return strings.TrimSpace(lines[len(lines)-1])
+}
+
+// misePlugin is the name under which the checkout is linked into mise. It is not "php": mise has
+// a plugin of that name built in, a folder of that name overrides it with a warning, and a
+// change in how mise treats the override would let the runs test another plugin and still pass.
+// No plugin that comes with mise can have this name, so the runs can only test the checkout.
+const misePlugin = "php-checkout"
+
+// checkMiseInstall links the plugin of this checkout into mise, and installs the latest PHP
+// with it, which is what `mise install php@latest` does for a user of the plugin. It returns
+// the output of the install.
+func checkMiseInstall(s *session, env string) string {
+	s.t.Helper()
+	s.ok(env + `mise plugins link ` + misePlugin + ` 'C:\plugin'`)
+	return s.ok(env + `mise install ` + misePlugin + `@latest`)
+}
+
+// miseInstalled is what `mise ls --json` says of one installed version of a tool.
+type miseInstalled struct {
+	Version   string `json:"version"`
+	Installed bool   `json:"installed"`
+}
+
+// jsonArrayLine matches the start of a line that begins with a bracket, where the array of
+// `mise ls --json` begins. The notes that mise writes to stderr never begin a line with one.
+var jsonArrayLine = regexp.MustCompile(`(?m)^\[`)
+
+// miseVersionOf reads the version that the install made from the output of
+// `mise ls --installed --json <tool>`: a JSON array with an entry for each installed version, which
+// must be exactly one. The output of a step holds the notes that mise writes to stderr as well, so
+// the array is the part from the first line that begins with a bracket.
+func miseVersionOf(output string) (string, error) {
+	loc := jsonArrayLine.FindStringIndex(output)
+	if loc == nil {
+		return "", errors.New("the output of mise holds no list of installed versions")
+	}
+	var listed []miseInstalled
+	if err := json.NewDecoder(strings.NewReader(output[loc[0]:])).Decode(&listed); err != nil {
+		return "", fmt.Errorf("the list of installed versions is not JSON: %w", err)
+	}
+	if len(listed) != 1 {
+		return "", fmt.Errorf("mise lists %d installed versions, want the one that the install made", len(listed))
+	}
+	if !listed[0].Installed || listed[0].Version == "" {
+		return "", fmt.Errorf("mise lists %+v, which is not an installed version", listed[0])
+	}
+	return listed[0].Version, nil
+}
+
+// checkMiseVersion asks mise which version the install made, and checks that it is a release.
+// mise lists what is installed from the folders that it keeps, so this makes no request.
+func checkMiseVersion(s *session, env string) string {
+	s.t.Helper()
+	out := s.ok(env + `mise ls --installed --json ` + misePlugin)
+	version, err := miseVersionOf(out)
+	if err != nil {
+		s.t.Fatalf("%v:\n%s", err, out)
+	}
+	pattern, err := common.VersionPattern("latest")
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	if !pattern.MatchString(version) {
+		s.t.Fatalf("mise installed PHP %q, which is not a release", version)
+	}
+	return version
+}
+
+// checkMisePHP checks the PHP that mise installed, as checkUse and checkRuntime check the one
+// that vfox installed: its version, its banner, its thread safety, the modules and the php.ini
+// that the plugin gives it, and composer. It returns the version.
+//
+// The checks run the version that the install made, by its number, and not "latest".
+// `mise exec php-checkout@latest` asks the plugin for all its releases on every call, which are
+// requests to windows.php.net, and mise allows them 3 seconds and no retry. When the answer is slow,
+// mise prints "timed out after 3.00s" and runs the command with no PHP on the PATH, so a check
+// would fail for a slow server, not for the plugin. An installed version needs no request.
+func checkMisePHP(s *session, env string) string {
+	s.t.Helper()
+	version := checkMiseVersion(s, env)
+	run := func(command string) string {
+		return s.ok(env + `mise exec ` + misePlugin + `@` + version + ` -- ` + command)
+	}
+
+	if got := lastLine(run(`php -r 'echo PHP_VERSION;'`)); got != version {
+		s.t.Fatalf("mise installed PHP %s, and php says %q", version, got)
+	}
+	s.t.Logf("mise installed PHP %s", version)
+
+	if banner := run(`php -v`); !strings.Contains(banner, "PHP "+version+" (cli)") {
+		s.t.Fatalf("php -v does not say PHP %s (cli):\n%s", version, banner)
+	}
+	// The plugin lists TS builds under the plain version, so this one is thread-safe.
+	if zts := lastLine(run(`php -r 'echo (int) PHP_ZTS;'`)); zts != "1" {
+		s.t.Fatalf("PHP_ZTS = %q for the plain version, want 1 (thread-safe)", zts)
+	}
+	if modules := run(`php -m`); len(common.MissingModules(modules, common.WindowsModules...)) > 0 {
+		s.t.Fatalf("php -m lacks %v:\n%s", common.MissingModules(modules, common.WindowsModules...), modules)
+	}
+	if ini := lastLine(run(`php -r 'echo php_ini_loaded_file();'`)); !strings.HasSuffix(strings.ToLower(ini), `\php.ini`) {
+		s.t.Fatalf("php loads %q, want the php.ini the plugin wrote", ini)
+	}
+	if out := run(`composer --version`); !strings.Contains(out, "Composer version") {
+		s.t.Fatalf("composer --version printed %q", out)
+	}
+	return version
 }

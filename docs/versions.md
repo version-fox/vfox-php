@@ -36,7 +36,7 @@ A version with a suffix other than `-nts` or `-zts` does not match, and neither 
 
 ## Where the lists come from
 
-- **Linux and macOS:** the release index of php.net, for PHP 8, 7 and 5. Each release from 5.3.2 on counts when it has a source tarball. The tarball comes with a sha256 from php.net, and vfox checks the download against it. A `-zts` build is made from that tarball, so the list does not show it on its own.
+- **Linux and macOS:** the release index of php.net, for PHP 8, 7 and 5. Each release from 5.3.2 on counts when it has a source tarball. The tarball comes from `www.php.net/distributions` with a sha256 from php.net, and vfox checks the download against it. The oldest releases of PHP 5.3 to 5.5 (5.3.2 to 5.3.26, 5.4.0 to 5.4.21 and 5.5.0 to 5.5.4) are only on `museum.php.net`, and php.net publishes an md5 for them instead of a sha256, which vfox checks. A `-zts` build is made from that tarball, so the list does not show it on its own.
 - **Windows:** the builds on windows.php.net for your architecture: the current releases and the archive. Only x64 and x86 builds exist. Each release has a TS build and an NTS build.
 
 ## Searching

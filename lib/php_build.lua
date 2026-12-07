@@ -435,14 +435,14 @@ end
 -- The build dependencies of PHP on Linux, as {kind, name, what needs it, package}. A tool
 -- runs with --version. A pkg is one or more pkg-config modules. A header is found by the
 -- compiler. The last four are needed by the platform options, which PHP_CONFIGURE_OPTIONS
--- replaces, so they are checked only when it is not set.
+-- replaces, so they are checked only when it is not set. The curl program is not among them:
+-- Composer's installer is fetched with vfox's http module, as install_composer does.
 local function linux_requirements(explicit)
     local list = {
         { "tool", "cc", "a C compiler", "build-essential" },
         { "tool", "make", "the build", "build-essential" },
         { "tool", "autoconf", "buildconf", "autoconf" },
         { "tool", "pkg-config", "the libraries that configure looks up with pkg-config", "pkg-config" },
-        { "tool", "curl", "the Composer installer", "curl" },
         { "pkg", "zlib", "--with-zlib", "zlib1g-dev" },
         { "pkg", "libxml-2.0", "the xml, dom, simplexml and soap extensions", "libxml2-dev" },
         { "pkg", "libcurl", "--with-curl", "libcurl4-openssl-dev" },

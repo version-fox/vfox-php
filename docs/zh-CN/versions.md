@@ -36,7 +36,7 @@ vfox install php@8.4.5-zts
 
 ## 列表来自哪里
 
-- **Linux 和 macOS**：php.net 的发布索引，覆盖 PHP 8、7 和 5。从 5.3.2 起，带源码压缩包的发布版本都会列出。压缩包附带 php.net 给出的 sha256，vfox 用它校验下载的文件。`-zts` 构建用同一个压缩包编译，所以不会单独列出。
+- **Linux 和 macOS**：php.net 的发布索引，覆盖 PHP 8、7 和 5。从 5.3.2 起，带源码压缩包的发布版本都会列出。压缩包从 `www.php.net/distributions` 下载，附带 php.net 给出的 sha256，vfox 用它校验下载的文件。PHP 5.3 到 5.5 中最旧的发布版本（5.3.2 到 5.3.26、5.4.0 到 5.4.21 以及 5.5.0 到 5.5.4）只在 `museum.php.net` 上有，php.net 为它们公布的是 md5 而不是 sha256，vfox 校验的就是 md5。`-zts` 构建用同一个压缩包编译，所以不会单独列出。
 - **Windows**：windows.php.net 上你所用架构的构建，包括当前发布版本和存档。只有 x64 和 x86 构建。每个发布版本都有 TS 构建和 NTS 构建。
 
 ## 搜索

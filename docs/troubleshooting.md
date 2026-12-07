@@ -67,7 +67,11 @@ Information only. GMP is optional, so the build continues without it. Install `g
 
 ### `The Visual C++ Redistributable is not installed, and it could not be downloaded`
 
-The plugin downloads the Microsoft Visual C++ 2015-2022 Redistributable from aka.ms when the registry does not record it. The download failed, so the install stopped before it wrote anything. Check the connection and any proxy, then install again. To install the build yourself, use the x64 build from [Microsoft](https://aka.ms/vs/17/release/vc_redist.x64.exe), or `vc_redist.x86.exe` for x86 PHP, then install PHP again. The message names the build for your PHP.
+The plugin downloads the Microsoft Visual C++ v14 Redistributable from aka.ms when the registry does not record it. The download failed, so the install stopped before it wrote anything. The reason is in brackets after the address. Check the connection and any proxy, then install again. To install the build yourself, use the x64 build from [Microsoft](https://aka.ms/vc14/vc_redist.x64.exe), or `vc_redist.x86.exe` for x86 PHP, then install PHP again. The message names the build for your PHP.
+
+### `The Visual C++ Redistributable is older than this PHP needs`
+
+The registry records a runtime, but it is older than the Visual C++ toolset that built this PHP. PHP 8.6, for instance, needs 14.51 or later, and the runtime of Visual Studio 2022 is 14.44. The plugin tried to install the latest one and could not download it. The rest is as above: the install stopped before it wrote anything, so check the connection and any proxy and install again, or install the build yourself from the link in the message.
 
 ### `Windows did not start the Visual C++ Redistributable installer`
 
@@ -87,7 +91,7 @@ The downloaded file is not signed by Microsoft, so the plugin did not run it. A 
 
 ### `php.exe does not start`
 
-The runtime is recorded, or was just installed, but `php.exe` still does not start. Restart Windows and install PHP again. If it still fails, repair the Redistributable from Apps & Features (the x64 or x86 entry), then install PHP again.
+The runtime is recorded, or was just installed, but `php.exe` still does not start. Restart Windows and install PHP again. If it still fails, install the latest Redistributable from [Microsoft](https://aka.ms/vc14/vc_redist.x64.exe) (`vc_redist.x86.exe` for x86 PHP), or repair it from Apps & Features (the x64 or x86 entry), then install PHP again.
 
 ### `The Composer installer does not match the sha384 that Composer publishes`
 
@@ -95,7 +99,7 @@ The installer that the plugin downloaded is not the one Composer publishes, so t
 
 ### `The code execution cannot proceed because VCRUNTIME140.dll was not found`
 
-Windows shows this when you start `php.exe` yourself and the Visual C++ Redistributable is missing for that PHP. Install the x64 build from [Microsoft](https://aka.ms/vs/17/release/vc_redist.x64.exe), or `vc_redist.x86.exe` for x86 PHP, and run PHP again. The plugin installs the Redistributable during `vfox install`.
+Windows shows this when you start `php.exe` yourself and the Visual C++ Redistributable is missing for that PHP. Install the x64 build from [Microsoft](https://aka.ms/vc14/vc_redist.x64.exe), or `vc_redist.x86.exe` for x86 PHP, and run PHP again. The plugin installs the Redistributable during `vfox install`.
 
 ### `Failed to install composer.`
 

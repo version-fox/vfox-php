@@ -22,7 +22,7 @@ sudo apt-get install --assume-yes autoconf bison build-essential ca-certificates
     re2c zip zlib1g-dev libgmp-dev libsodium-dev
 ```
 
-Before it compiles anything, the plugin checks the build dependencies on the system: the compiler, `make`, `autoconf`, `pkg-config` and `curl`, and the libraries that the configure options use. A missing one stops the install at once. The message lists each missing item with the Debian or Ubuntu package that provides it:
+Before it compiles anything, the plugin checks the build dependencies on the system: the compiler, `make`, `autoconf` and `pkg-config`, and the libraries that the configure options use. A missing one stops the install at once. The message lists each missing item with the Debian or Ubuntu package that provides it:
 
 ```text
 ERROR: PHP cannot be built, because these build dependencies are missing. Nothing was compiled:
@@ -57,9 +57,9 @@ If you set `PHP_CONFIGURE_OPTIONS`, the plugin does not choose the OpenSSL path 
 
 ## Windows
 
-Windows needs no compiler. The builds load the Microsoft Visual C++ 2015-2022 Redistributable, and the install adds it when it is missing. The plugin unpacks the build from windows.php.net and then:
+Windows needs no compiler. The builds load the Microsoft Visual C++ v14 Redistributable (2015-2026), and the install adds it when it is missing or too old. The plugin unpacks the build from windows.php.net and then:
 
-- installs the Redistributable when the registry does not record it. The plugin downloads the x64 build from [Microsoft](https://aka.ms/vs/17/release/vc_redist.x64.exe), or the x86 build (`vc_redist.x86.exe`) for x86 PHP, checks that Microsoft signed it, and runs it silently. The installer needs administrator rights, so Windows asks for permission first. If the download or the install fails, the install stops and names the link to install the build yourself;
+- installs the Redistributable when the registry does not record it, or records one that is older than the Visual C++ toolset that built `php.exe`. PHP 8.6 is built with Visual Studio 2026, so it needs the runtime of 14.51 or later, and the runtime of Visual Studio 2022 (14.44) is too old for it. The plugin downloads the latest x64 build from [Microsoft](https://aka.ms/vc14/vc_redist.x64.exe), or the x86 build (`vc_redist.x86.exe`) for x86 PHP, checks that Microsoft signed it, and runs it silently. The installer needs administrator rights, so Windows asks for permission first. If the download or the install fails, the install stops and names the link to install the build yourself;
 - runs `php.exe` once. If it does not start, the install stops there and says how to repair the Redistributable, before it writes `php.ini` or downloads Composer;
 - writes `php.ini` next to `php.exe`, from `php.ini-development`. It sets `extension_dir` to the absolute `ext` folder and enables `openssl`, so Composer can fetch packages over HTTPS;
 - downloads Composer's installer from getcomposer.org and checks it against the sha384 that Composer publishes. If they differ, the install stops and Composer is not installed. The check is made by PHP, which is already in place at that point;
