@@ -44,7 +44,7 @@ gmp 和 sodium 是可选的。插件在对应的库和头文件都已安装时�
 与 Linux 一样，含空格的安装路径会在不含空格的目录里构建，见 [Linux](#linux)。构建依赖 Homebrew。没有它，构建会以 `ERROR: Please install homebrew for OSX` 停止。请安装下面这些 formula：
 
 ```shell
-brew install autoconf automake bison freetype gd gettext icu4c krb5 libedit libiconv libjpeg libpng libxml2 libxslt libzip openssl@3 pkg-config re2c zlib
+brew install autoconf automake bison freetype gd gettext icu4c krb5 libedit libiconv libjpeg libpng libxml2 libxslt libzip oniguruma openssl@3 pkg-config re2c zlib
 ```
 
 另外两个可选的 formula 会在安装后启用对应的扩展：`brew install gmp libsodium`。插件找到它们时会传入 `--with-gmp` 和 `--with-sodium`，其中 `--with-sodium` 只从 PHP 7.2 起传入，那是第一个带有这个扩展的版本。缺少时，构建会打印 `gmp not found, not including in installation`（或 sodium 的那一行）并继续。ImageMagick 不会启用任何扩展：插件没有为它设置选项。

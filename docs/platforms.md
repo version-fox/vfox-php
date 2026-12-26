@@ -44,7 +44,7 @@ gmp and sodium are optional. The plugin enables each one when its library and it
 As on Linux, an install path with a space is built in a directory without spaces; see [Linux](#linux). The build uses Homebrew. Without it, the build stops with `ERROR: Please install homebrew for OSX`. Install these formulae:
 
 ```shell
-brew install autoconf automake bison freetype gd gettext icu4c krb5 libedit libiconv libjpeg libpng libxml2 libxslt libzip openssl@3 pkg-config re2c zlib
+brew install autoconf automake bison freetype gd gettext icu4c krb5 libedit libiconv libjpeg libpng libxml2 libxslt libzip oniguruma openssl@3 pkg-config re2c zlib
 ```
 
 Two optional formulae add extensions when they are installed: `brew install gmp libsodium`. The plugin passes `--with-gmp` and `--with-sodium` for them, and `--with-sodium` only from PHP 7.2, the first version that has the extension. When one is missing, the build prints `gmp not found, not including in installation` (or the sodium line) and carries on. ImageMagick does not add an extension: the plugin has no option for it.
