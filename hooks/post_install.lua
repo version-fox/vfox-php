@@ -34,7 +34,11 @@ function PLUGIN:PostInstall(ctx)
     if RUNTIME.osType == "windows" then
         InstallComposerForWin(path)
     else
-        local release, zts = split_zts(sdkInfo.version)
+        local source = sdkInfo.note
+        if type(source) ~= "string" or source == "" then
+            source = sdkInfo.version
+        end
+        local release, zts = split_zts(source)
         CompileInstallPHP(path, release, zts)
     end
 end

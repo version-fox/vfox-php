@@ -4,6 +4,10 @@
 
 每个版本改了什么。日期以 UTC 计，是每个版本在 GitHub 上发布的那一天。0.3.0 之前的版本见 [GitHub Releases 页面](https://github.com/version-fox/vfox-php/releases)。
 
+## 未发布
+
+- 在 Linux 和 macOS 上，`vfox install php@8.4 --as web` 会编译插件选定的发布版本，并以指定的副本名安装。
+
 ## 0.3.5（2026-12-07）
 
 - Windows：Composer 安装器现在按下载到的原始字节写入磁盘。此前它以文本模式写入，在 mise 于 Windows 上运行的 Lua 中，这会把每个 LF 变成 CRLF，使它的 sha384 对不上，安装因 `The Composer installer does not match the sha384 that Composer publishes` 而停止（[#41](https://github.com/version-fox/vfox-php/issues/41)）。
