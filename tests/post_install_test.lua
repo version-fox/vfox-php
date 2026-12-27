@@ -94,6 +94,12 @@ for _, platform in ipairs({ "linux", "darwin" }) do
     S.calls = {}
     post_install("/install/php-8.4.29", "8.4.29", "")
     assert(#S.calls == 1 and S.calls[1].version == "8.4.29", platform .. " empty note")
+
+    -- A release-shaped copy name does not override the build selected by PreInstall.
+    S.calls = {}
+    post_install("/install/php-8.4.29-zts", "8.4.29-zts", PLUGIN:PreInstall({ version = "8.4.29" }).note)
+    assert(#S.calls == 1, platform .. " release-shaped name")
+    assert(S.calls[1].version == "8.4.29" and S.calls[1].zts == false, platform .. " release-shaped name")
 end
 
 RUNTIME.osType = "windows"
