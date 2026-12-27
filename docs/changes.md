@@ -4,6 +4,10 @@
 
 What each release changed. Dates are in UTC: the day each release was published on GitHub. The releases before 0.3.0 are on the [GitHub releases page](https://github.com/version-fox/vfox-php/releases).
 
+## Unreleased
+
+- On Linux and macOS, `vfox install php@8.4 --as web` builds the release selected by the plugin and installs it under the copy's name.
+
 ## 0.3.5 (2026-12-07)
 
 - Windows: the Composer installer is written to disk as the bytes that were downloaded. It was written in text mode, which turns every LF into CRLF with the Lua that mise runs on Windows, so its sha384 no longer matched and the install stopped with `The Composer installer does not match the sha384 that Composer publishes` ([#41](https://github.com/version-fox/vfox-php/issues/41)).

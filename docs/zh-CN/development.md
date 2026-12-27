@@ -43,8 +43,8 @@ vfox 会加载 `metadata.lua`，在某个命令需要时调用对应的 hook，�
 
 ## 那些要花时间才能找到的约定
 
-- `PreInstall` 返回 `version`（它会成为安装的名字）和 `url`。在 Linux 和 macOS 上，它还返回 `sha256`，vfox 用它校验下载的文件。PHP 5.3 到 5.5 中最旧的发布版本是例外：php.net 为它们公布的是 md5 而没有 sha256，而且只有 `museum.php.net` 上有它们，所以 `lib/releases.lua` 为它们返回 `md5` 和 `museum.php.net` 的 URL。Windows 的构建这里没有校验和，所以 vfox 没有可以校验的内容。
-- `PostInstall` 读取 `ctx.sdkInfo['php']` 中的 `path` 和 `version`。`CompileInstallPHP` 接受 `x.y.z` 形式的发布版本，名字上的 `-zts` 表示线程安全构建（即 `php_build.install` 的 `zts` 参数），其他形式都会失败。
+- `PreInstall` 返回 `version`（它会成为安装的名字）和 `url`。在 Linux 和 macOS 上，它还返回 `sha256`，vfox 用它校验下载的文件。PHP 5.3 到 5.5 中最旧的发布版本是例外：php.net 为它们公布的是 md5 而没有 sha256，而且只有 `museum.php.net` 上有它们，所以 `lib/releases.lua` 为它们返回 `md5` 和 `museum.php.net` 的 URL。在 Linux 和 macOS 上，解析出的发布版本（含可能的 `-zts` 后缀）也会写入 `note`，供源码编译使用。Windows 的构建在这里既没有校验和，也没有源码编译用的 `note`。
+- `PostInstall` 读取 `ctx.sdkInfo['php']` 中的 `path`。在 Linux 和 macOS 上，它优先用非空字符串 `note` 获取源码的发布版本，缺少该字段或其为空时才用 `version`。`vfox install --as` 指定的副本名会成为副本的 `version`，所以 `note` 保留了源码的发布版本。`CompileInstallPHP` 接受 `x.y.z` 形式的发布版本，版本上的 `-zts` 表示线程安全构建（即 `php_build.install` 的 `zts` 参数），其他形式都会失败。
 - 未知版本会被按名字拒绝：`PHP version not found: <version>`。端到端套件会检查这条消息。
 - 某个平台没有任何构建时，`lib/releases.lua` 会报 `No PHP releases found for <os>/<arch>`，Windows on ARM 就是这样报错的。
 - Windows 列表中每个发布版本都有 TS 和 NTS 两项。TS 排在前面，所以版本系列选的是 TS，`latest` 也是 TS。

@@ -42,9 +42,10 @@ package.preload.php_build = function()
     }
 end
 dofile("hooks/post_install.lua")
+dofile("hooks/pre_install.lua")
 
-local function post_install(path, version)
-    PLUGIN:PostInstall({ sdkInfo = { php = { path = path, version = version } } })
+local function post_install(path, version, note)
+    PLUGIN:PostInstall({ sdkInfo = { php = { path = path, version = version, note = note } } })
 end
 
 -- A release is built into its install path.
@@ -65,6 +66,47 @@ S.calls = {}
 post_install("/home/user/.vfox/sdks/php-8.4.5-zts", "8.4.5-zts")
 assert(S.calls[1].version == "8.4.5" and S.calls[1].zts == true, S.calls[1].version)
 print("Linux compile builds a ZTS release with its flag")
+
+-- A named copy replaces sdkInfo.version, but the build still uses the release
+-- and build type selected by the pre-install hook.
+local archive = { version = "8.4.29", url = "https://example.invalid/php-8.4.29.tar.gz" }
+function PLUGIN:Available()
+    return { archive }
+end
+
+for _, platform in ipairs({ "linux", "darwin" }) do
+    RUNTIME.osType = platform
+    for _, request in ipairs({ "", "latest", "8.4", "8.4.29", "8.4.29-zts" }) do
+        local selected = PLUGIN:PreInstall({ version = request })
+        local zts = request == "8.4.29-zts"
+        local label = platform .. " request " .. string.format("%q", request)
+        assert(selected.version == (zts and "8.4.29-zts" or archive.version), label)
+        assert(selected.url == archive.url, label)
+
+        S.calls = {}
+        post_install("/install/php-web", "web", selected.note)
+        assert(#S.calls == 1, label)
+        assert(S.calls[1].path == "/install/php-web" and S.calls[1].version == "8.4.29", label)
+        assert(S.calls[1].zts == zts, label)
+        assert(archive.version == "8.4.29" and archive.note == nil, "the release listing must be unchanged")
+    end
+
+    S.calls = {}
+    post_install("/install/php-8.4.29", "8.4.29", "")
+    assert(#S.calls == 1 and S.calls[1].version == "8.4.29", platform .. " empty note")
+
+    -- A release-shaped copy name does not override the build selected by PreInstall.
+    S.calls = {}
+    post_install("/install/php-8.4.29-zts", "8.4.29-zts", PLUGIN:PreInstall({ version = "8.4.29" }).note)
+    assert(#S.calls == 1, platform .. " release-shaped name")
+    assert(S.calls[1].version == "8.4.29" and S.calls[1].zts == false, platform .. " release-shaped name")
+end
+
+RUNTIME.osType = "windows"
+assert(PLUGIN:PreInstall({ version = "8.4.29" }) == archive, "Windows keeps the original release entry")
+assert(archive.note == nil, "Windows does not add a source-build note")
+RUNTIME.osType = "linux"
+print("Linux and macOS preserve the release and ZTS flag when building a named copy")
 
 -- A version that is not a full release is refused before anything is built.
 S.calls = {}

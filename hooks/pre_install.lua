@@ -14,6 +14,20 @@
 
 local util = require("util")
 
+local function for_install(release, version)
+    if RUNTIME.osType == "windows" then
+        return release
+    end
+    local build = {}
+    for key, value in pairs(release) do
+        build[key] = value
+    end
+    build.version = version or release.version
+    -- vfox puts the name given to --as in sdkInfo.version before PostInstall.
+    build.note = build.version
+    return build
+end
+
 function PLUGIN:PreInstall(ctx)
     local version = ctx.version
     local versions = self:Available({})
@@ -21,7 +35,7 @@ function PLUGIN:PreInstall(ctx)
         error("No PHP releases available")
     end
     if version == "latest" or version == "" then
-        return versions[1]
+        return for_install(versions[1])
     end
     if type(version) ~= "string" then
         error("PHP version must be provided")
@@ -33,12 +47,7 @@ function PLUGIN:PreInstall(ctx)
     if base then
         for _, entry in ipairs(versions) do
             if entry.version == base then
-                local build = {}
-                for key, value in pairs(entry) do
-                    build[key] = value
-                end
-                build.version = version
-                return build
+                return for_install(entry, version)
             end
         end
         error("PHP version not found: " .. version)
@@ -46,12 +55,12 @@ function PLUGIN:PreInstall(ctx)
     -- Exact matches must win over prefixes, especially for Windows TS/NTS.
     for _, release in ipairs(versions) do
         if release.version == version then
-            return release
+            return for_install(release)
         end
     end
     for _, release in ipairs(versions) do
         if util.starts_with(release.version, version .. ".") then
-            return release
+            return for_install(release)
         end
     end
     error("PHP version not found: " .. version)
