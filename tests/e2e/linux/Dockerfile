@@ -13,7 +13,7 @@
 # limitations under the License.
 
 # The Linux E2E image (see docs/e2e.md): a clean Ubuntu with the packages a PHP
-# source build needs, vfox from its release, and this checkout as the plugin.
+# source build needs, vfox and mise from their releases, and this checkout as the plugin.
 # tests/e2e/linux starts one container per PHP version from it and drives each
 # one through exec calls. testcontainers-go builds it, and it cannot use
 # BuildKit, so the steps are chained with && rather than heredocs.
@@ -25,6 +25,10 @@ ENV DEBIAN_FRONTEND=noninteractive
 ARG VFOX_VERSION=1.1.0
 ARG VFOX_SHA256_X86_64=3b33c3c468b27bc17aecf0d6d3af24fe49fe204972984904a136a47b402a0ee4
 ARG VFOX_SHA256_AARCH64=e702e057dfe588200727dfb3cf786d181b13f015cbcc9e13679a3edcfd07e430
+# The same release of mise as the Windows runs use: see TestMisePinsAgree.
+ARG MISE_VERSION=2026.12.4
+ARG MISE_SHA256_X86_64=6f3fd79e95ef42069f7e4b0508a2d41d4f881ed5249b4d8dd9e26330310c828b
+ARG MISE_SHA256_AARCH64=53ba2d5404d24c1550c00c6d86efee3e584cdf8290cbd0457047444e140ed03a
 
 # The packages the CI workflows install for a PHP source build. The build
 # configures mysqlnd rather than libmysqlclient, so that library is not needed.
@@ -50,6 +54,19 @@ RUN case "$(uname --machine)" in \
     && tar --extract --gzip --file /tmp/vfox.tar.gz --directory /usr/local/bin --strip-components=1 "${vfox_dir}/vfox" \
     && rm --force /tmp/vfox.tar.gz \
     && vfox --version
+
+# mise from its release, checked against the sha256 of the release's SHASUMS256.txt.
+RUN case "$(uname --machine)" in \
+        x86_64) mise_arch=x64; mise_sha256="${MISE_SHA256_X86_64}" ;; \
+        aarch64) mise_arch=arm64; mise_sha256="${MISE_SHA256_AARCH64}" ;; \
+        *) echo "unsupported architecture $(uname --machine)" >&2; exit 1 ;; \
+    esac \
+    && curl --fail --silent --show-error --location --output /tmp/mise.tar.gz \
+        "https://github.com/jdx/mise/releases/download/v${MISE_VERSION}/mise-v${MISE_VERSION}-linux-${mise_arch}.tar.gz" \
+    && echo "${mise_sha256}  /tmp/mise.tar.gz" | sha256sum --check \
+    && tar --extract --gzip --file /tmp/mise.tar.gz --directory /usr/local/bin --strip-components=2 mise/bin/mise \
+    && rm --force /tmp/mise.tar.gz \
+    && mise --version
 
 # The checkout as the plugin archive that `vfox add -s` installs, as CI makes it.
 WORKDIR /plugin

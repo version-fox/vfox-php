@@ -29,7 +29,7 @@ vfox lists what the plugin found and links what you pick. `vfox link --detect -y
 
 ## Version names
 
-A found PHP is named the way `vfox install` names it. Its version comes from `php -v`, then `-nts` is added for an NTS build on Windows, since the plugin installs TS builds there without a suffix, and `-zts` for a ZTS build elsewhere, since the plugin installs NTS builds without one. An install that is found twice under one version is offered once, with the first path.
+A found PHP is named the way `vfox install` names it. Its version comes from `php -v`, then `-nts` is added for an NTS build on Windows, since the plugin installs TS builds there without a suffix, and `-zts` for a ZTS build elsewhere, since the plugin installs NTS builds without one. An install that is found twice under one version is offered once, with the first path. On Linux and macOS, a link to a folder beside it, such as mise's `8`, `8.3` and `latest`, is resolved first, so vfox links the folder of the version and not a link that moves on an upgrade.
 
 ## Linking by hand
 

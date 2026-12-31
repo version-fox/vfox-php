@@ -22,7 +22,7 @@ local detect = require("detect_php")
 
 -- The fakes and the test share these tables, and only their fields change: the
 -- Lua runtime used here does not see a local that a function has rebound.
-local S = { env = {}, files = {}, dirs = {}, which = {}, probes = {} }
+local S = { env = {}, files = {}, dirs = {}, which = {}, probes = {}, links = {} }
 
 -- Paths are compared with forward slashes, so that Windows paths can be written
 -- with backslashes in the test.
@@ -46,7 +46,7 @@ io.open = function(path)
 end
 
 -- Answers the commands detect_php runs: the PATH lookup, the directory listings,
--- and `php -v` for the PHP executables.
+-- the targets of links, and `php -v` for the PHP executables.
 io.popen = function(command)
     local lines = {}
     if command:find("command -v php", 1, true) or command:find("where php", 1, true) then
@@ -55,6 +55,8 @@ io.popen = function(command)
         lines = S.dirs[norm(command:match("^ls %-1 '(.-)'"))] or {}
     elseif command:match('^dir /b /ad "(.-)"') then
         lines = S.dirs[norm(command:match('^dir /b /ad "(.-)"'))] or {}
+    elseif command:match("^readlink '(.-)'") then
+        lines = { S.links[command:match("^readlink '(.-)'")] }
     else
         local exe = command:match("^'(.-)' %-v") or command:match('^""(.-)" %-v')
         if exe then
@@ -88,6 +90,7 @@ local function scene(opts)
     RUNTIME.pluginDirPath = opts.pluginDirPath or "/home/test/.version-fox/plugin/php"
     S.env = opts.env or {}
     S.files, S.dirs, S.which, S.probes = {}, {}, opts.which or {}, {}
+    S.links = opts.links or {}
     for _, path in ipairs(opts.files or {}) do
         S.files[norm(path)] = true
     end
@@ -245,6 +248,68 @@ list = detect.find_all()
 expect_count(list, 1)
 expect_found(list, "8.4.5-nts", "C:\\Users\\test\\scoop\\apps\\php\\8.4.5", "installed by Scoop")
 print("Scoop apps are found, and a version is reported once")
+
+-- mise keeps a folder per version, and links such as 8, 8.3 and latest that it moves
+-- to the newest one. The version is reported with its own folder, not with a link,
+-- also when the PATH names a link or a link leads to another link.
+local mise = "/home/test/.local/share/mise/installs/php"
+local php_8_3_25 = { "PHP 8.3.25 (cli) (built: Aug 28 2025 10:00:00) (NTS)" }
+local php_8_3_26 = { "PHP 8.3.26 (cli) (built: Sep 25 2025 10:00:00) (NTS)" }
+scene({
+    os = "linux",
+    env = { HOME = "/home/test" },
+    which = { mise .. "/8/bin/php" },
+    dirs = { [mise] = { "8", "8.3", "8.3.25", "8.3.26", "latest" } },
+    links = {
+        [mise .. "/8"] = "./8.3",
+        [mise .. "/8.3"] = "./8.3.26",
+        [mise .. "/latest"] = mise .. "/8.3.26/",
+    },
+    files = {
+        mise .. "/8/bin/php",
+        mise .. "/8.3/bin/php",
+        mise .. "/8.3.25/bin/php",
+        mise .. "/8.3.26/bin/php",
+        mise .. "/latest/bin/php",
+    },
+    probes = {
+        [mise .. "/8/bin/php"] = php_8_3_26,
+        [mise .. "/8.3/bin/php"] = php_8_3_26,
+        [mise .. "/8.3.25/bin/php"] = php_8_3_25,
+        [mise .. "/8.3.26/bin/php"] = php_8_3_26,
+        [mise .. "/latest/bin/php"] = php_8_3_26,
+    },
+})
+list = detect.find_all()
+expect_count(list, 2)
+expect_found(list, "8.3.25", mise .. "/8.3.25", "installed by mise")
+expect_found(list, "8.3.26", mise .. "/8.3.26", "installed by mise")
+print("mise's version links are resolved to the folder of the version")
+
+-- A link that leads out of its folder is the install as its manager names it, so it is
+-- kept: Homebrew's opt links lead into the Cellar, and `mise link` to a folder elsewhere.
+scene({
+    os = "darwin",
+    env = { HOME = "/home/test" },
+    dirs = {
+        ["/opt/homebrew/opt"] = { "php" },
+        [mise] = { "8.3.26" },
+    },
+    links = {
+        ["/opt/homebrew/opt/php"] = "../Cellar/php/8.5.12",
+        [mise .. "/8.3.26"] = "/srv/php",
+    },
+    files = { "/opt/homebrew/opt/php/bin/php", mise .. "/8.3.26/bin/php" },
+    probes = {
+        ["/opt/homebrew/opt/php/bin/php"] = { "PHP 8.5.12 (cli) (built: Nov 10 2026 10:00:00) (NTS)" },
+        [mise .. "/8.3.26/bin/php"] = php_8_3_26,
+    },
+})
+list = detect.find_all()
+expect_count(list, 2)
+expect_found(list, "8.5.12", "/opt/homebrew/opt/php", "installed by Homebrew")
+expect_found(list, "8.3.26", mise .. "/8.3.26", "installed by mise")
+print("a link that leads out of its folder is kept")
 
 -- The Scoop shims only forward to the install, so they are not linked.
 scene({

@@ -7,6 +7,7 @@ What each release changed. Dates are in UTC: the day each release was published 
 ## Unreleased
 
 - On Linux and macOS, `vfox install php@8.4 --as web` builds the release selected by the plugin and installs it under the copy's name.
+- On Linux and macOS, `vfox link --detect php` links the folder of a version that mise installed, such as `installs/php/8.3.26`. Before, it linked mise's `installs/php/8`, which mise moves to the newest 8.x, so the PHP behind the linked version changed ([#64](https://github.com/version-fox/vfox-php/issues/64)).
 
 ## 0.3.5 (2026-12-07)
 

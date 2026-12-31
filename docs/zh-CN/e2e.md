@@ -2,7 +2,7 @@
 
 [中文](e2e.md) | [English](../e2e.md)
 
-端到端套件在容器里用 vfox 安装 PHP，检查的是用户会检查的内容。它们是 `tests/e2e` 里的 Go 测试：`linux` 和 `windows` 各自为每个 PHP 版本运行一个容器，`common` 放两者共用的部分。Linux 套件还多运行一个容器，对应 `8.3.12-zts`，即线程安全构建，Windows 没有这个构建。在这个容器里，`vfox use` 的版本系列 `8.3` 必须以未安装失败，即版本系列不会选中线程安全构建。
+端到端套件在容器里用 vfox 安装 PHP，检查的是用户会检查的内容。它们是 `tests/e2e` 里的 Go 测试：`linux` 和 `windows` 各自为每个 PHP 版本运行一个容器，`common` 放两者共用的部分。Linux 套件还多运行一个容器，对应 `8.3.12-zts`，即线程安全构建，Windows 没有这个构建。在这个容器里，`vfox use` 的版本系列 `8.3` 必须以未安装失败，即版本系列不会选中线程安全构建。另有一个容器用 mise 安装 PHP，用于检查 `vfox link --detect`。
 
 离线的 Lua 测试（包括构建的测试）在 Test Plugin 工作流中运行，见[开发](development.md)。
 
@@ -56,7 +56,7 @@ go test -v -timeout 55m -run TestE2E ./linux
 PHP_VERSION=latest MAKEFLAGS=-j8 go test -v -timeout 55m -run TestE2E ./linux
 ```
 
-第二行只运行矩阵中的一个版本，并给 `make` 更多的并行任务，速度更快。`-zts` 容器和 `VFOX_HOME` 含空格的那次运行仍然会运行，所以它编译三份 PHP，而不是四份。镜像由 `tests/e2e/linux/Dockerfile` 构建，它把检出目录作为 CI 制作的那种插件压缩包带进去。每个容器都从源码编译自己的 PHP，需要几分钟。
+第二行只运行矩阵中的一个版本，并给 `make` 更多的并行任务，速度更快。`-zts` 容器、`VFOX_HOME` 含空格的那次运行和用 mise 的那次运行仍然会运行，所以它编译四份 PHP，而不是五份。镜像由 `tests/e2e/linux/Dockerfile` 构建，它把检出目录作为 CI 制作的那种插件压缩包带进去。每个容器都从源码编译自己的 PHP，需要几分钟。
 
 ## Windows
 
@@ -85,11 +85,13 @@ go test -v -timeout 55m -run 'TestE2E/mise' .\windows   # 只运行用 mise 的�
 
 在 Linux 上，另外还有一次运行使用含空格的 `VFOX_HOME`（`/root/vfox home`），并且构建时关闭了 PCRE JIT。它执行与其他运行相同的检查，还会检查安装路径是否链接到不含空格的构建目录，以及 `vfox uninstall` 是否同时删除了链接和构建目录。这次运行还会把 PHP 复制到 `/opt/php-system`，卸载 vfox 自己的副本，并检查 `vfox link --detect -y php` 能否链接这份副本、vfox 能否运行它，以及卸载链接后副本是否仍在原处。Windows 套件对每个 PHP 版本做同样的事，使用的是 `C:\php-system` 中的 TS 构建。
 
+在 Linux 上，另外还有一个容器用 mise 安装 PHP 8.3，插件就是当前检出（`mise plugins link --force php /plugin`），然后运行 `vfox link --detect -y php`。它检查 mise 是否创建了链接 `8`，以及 vfox 链接的是否是完整版本的文件夹。
+
 在 Windows 上，另外还有一个容器会先用 Microsoft 的安装程序装上 Visual Studio 2022 的 Visual C++ 运行库（14.44）。更早版本的插件在没有运行库的机器上装的就是这个运行库。PHP 8.6 由 14.51 构建，用它无法启动。这次运行检查：注册表是否用插件所读的 `Installed` 和 `Minor` 值记录了该运行库；`vfox install php@latest` 是否判定它太旧并在其上安装最新版（安装的输出中会显示助手脚本）；之后注册表是否记录了更新的运行库；PHP 能否启动并通过第 6 步的检查。其他运行都从没有运行库开始，所以从不读取已记录的运行库。
 
 在 Windows 上，另外还有两个容器不用 vfox，而是用 mise 安装最新的 PHP，插件就是当前检出，用 `mise plugins link php-checkout C:\plugin` 以 `php-checkout` 这个名字链接。不用 `php` 这个名字，因为 mise 内置了一个 `php` 插件，同名文件夹会覆盖它并给出警告：如果 mise 改变了这一点，这些运行可能去测了另一个插件却仍然通过。mise 运行插件所用的 Lua 与 vfox 不同，有三个 bug 只在 mise 下出现，vfox 的运行看不到：Composer 安装器被写成 CRLF 换行，导致 sha384 校验失败；运行库的安装器被 mise 的 `http.get` 按 UTF-8 解码而损坏；以及 `cmd.exe` 无法从含空格的路径启动批处理文件。一个容器没有 Visual C++ 运行库，mise 把文件放在不含空格的文件夹里；另一个容器有 Visual Studio 2022 的运行库（14.44），文件夹含空格。每个容器检查：安装是否运行了助手脚本，注册表随后是否记录了 14.50 或更新的版本（Visual Studio 2026 的运行库），以及 PHP 能否在 `mise exec` 下启动，且 `PHP_ZTS` 为 1、已加载 `openssl`、`php.ini` 是插件写入的那个、`composer` 能运行。安装之后的检查按安装所得的版本号运行，而不是用 `latest`：`mise exec php-checkout@latest` 每次调用都会向插件索取全部发布版本，也就是向 windows.php.net 发请求，而 mise 只给这些请求 3 秒，且不重试。响应慢时，mise 会在 PATH 里没有 PHP 的情况下直接运行命令，于是检查会因为服务器慢而失败，而不是因为插件有问题。下面的 job 也是如此。它们与其他运行共用同一个镜像，所以既不用再下载基础镜像，也不用再构建。
 
-Windows (mise) job 用 `jdx/mise-action` 在 runner 上安装 mise，用版本和 `mise.exe` 的 sha256 固定，并运行两次 `mise-runner.ps1`，一次用不含空格的文件夹，一次用含空格的文件夹。runner 上有 Visual C++ 运行库，所以这个 job 覆盖的是插件在 mise 下的其余部分，它不需要镜像，约一分钟即可完成。这里不缓存任何东西，因为它测试的就是 PHP 的安装。`TestMisePinsAgree` 检查镜像和这个 job 用的是同一个 mise 版本。
+Windows (mise) job 用 `jdx/mise-action` 在 runner 上安装 mise，用版本和 `mise.exe` 的 sha256 固定，并运行两次 `mise-runner.ps1`，一次用不含空格的文件夹，一次用含空格的文件夹。runner 上有 Visual C++ 运行库，所以这个 job 覆盖的是插件在 mise 下的其余部分，它不需要镜像，约一分钟即可完成。这里不缓存任何东西，因为它测试的就是 PHP 的安装。`TestMisePinsAgree` 检查 Linux 和 Windows 镜像以及这个 job 用的是同一个 mise 版本。
 
 ## 本地检查
 
@@ -103,4 +105,4 @@ docker run --rm -v "$PWD:/src" ghcr.io/google/addlicense:v1.2.0 -check -f .licen
 
 - Linux arm64 任务和 Windows 任务只在 CI 中运行。开发容器覆盖的是 Linux amd64，而 Windows 套件需要 Windows 宿主机。
 - macOS 任务直接在 runner 上安装 PHP。Test Plugin 任务把构建的选项与 runner 的 Homebrew 对照，Linux 没有 Homebrew，所以这一点只能在 macOS 上覆盖。
-- 套件测试的是镜像里的 vfox 发布版本，而不是 `main` 分支。用 mise 的运行以同样的方式固定一个 mise 发布版本，并且只在 Windows 上运行。
+- 套件测试的是镜像里的 vfox 发布版本，而不是 `main` 分支。用 mise 的运行以同样的方式固定一个 mise 发布版本，在 Linux 和 Windows 上运行。
