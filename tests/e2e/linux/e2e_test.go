@@ -51,9 +51,18 @@ const (
 	buildBase = "/root/.local/share/vfox-php"
 )
 
+const (
+	// miseSpec is the PHP version that the mise run installs.
+	miseSpec = "8.3"
+	// miseSlug names the mise run in the test output.
+	miseSlug = "mise"
+	// miseInstalls is where mise keeps its PHP installs, one folder per version.
+	miseInstalls = "/root/.local/share/mise/installs/php"
+)
+
 // TestE2E builds the image from tests/e2e/linux/Dockerfile and runs one
-// container for a VFOX_HOME with a space, and one container per PHP version of
-// the matrix.
+// container for a VFOX_HOME with a space, one for a PHP that mise installed, and
+// one container per PHP version of the matrix.
 func TestE2E(t *testing.T) {
 	if testing.Short() {
 		t.Skip("container E2E skipped in -short mode")
@@ -90,6 +99,12 @@ func TestE2E(t *testing.T) {
 		sem <- struct{}{}
 		defer func() { <-sem }()
 		runSpacedHome(ctx, t, image, platform, attempts)
+	})
+	t.Run(miseSlug, func(t *testing.T) {
+		t.Parallel()
+		sem <- struct{}{}
+		defer func() { <-sem }()
+		runMise(ctx, t, image, platform)
 	})
 	for _, c := range combos {
 		t.Run(c.Slug(), func(t *testing.T) {
@@ -140,6 +155,35 @@ func runSpacedHome(ctx context.Context, t *testing.T, image, platform string, at
 	checkSearch(ctx, s, version, attempts)
 	checkUninstall(s, version)
 	checkDetectedLink(s, version)
+}
+
+// runMise installs PHP with mise, and checks that `vfox link --detect` links the
+// folder of that version.
+func runMise(ctx context.Context, t *testing.T, image, platform string) {
+	t.Helper()
+	env := common.ContainerEnv()
+	env["MISE_YES"] = "1"
+	ctr, err := tc.GenericContainer(ctx, tc.GenericContainerRequest{
+		ContainerRequest: tc.ContainerRequest{
+			Image:         image,
+			ImagePlatform: platform,
+			Name:          common.ContainerName(miseSlug),
+			Env:           env,
+		},
+		Started: true,
+	})
+	if err != nil {
+		t.Fatalf("start container: %v", err)
+	}
+	t.Cleanup(func() { _ = ctr.Terminate(context.Background()) })
+
+	ctx, cancel := context.WithTimeout(ctx, comboBudget)
+	defer cancel()
+	s := &session{t: t, ctx: ctx, ctr: ctr}
+
+	checkPlugin(s)
+	version := checkMiseInstall(s, miseSpec)
+	checkDetectedMise(s, version)
 }
 
 // checkBuildLink checks that the install path in the spaced home is the one

@@ -152,10 +152,10 @@ func miseStep(t *testing.T, workflow string) string {
 	return step
 }
 
-// TestMisePinsAgree checks that the mise in the Windows image and the mise that the Windows (mise)
-// job installs are one release. Each pins its own copy, the Dockerfile with the sha256 of the
-// archive and the workflow with the sha256 of mise.exe, and a release moved in one place only
-// would make the two runs test different versions without anything saying so.
+// TestMisePinsAgree checks that the mise in the Linux image, the mise in the Windows image and the
+// mise that the Windows (mise) job installs are one release. Each pins its own copy, the Dockerfiles
+// with the sha256 of the archives and the workflow with the sha256 of mise.exe, and a release moved
+// in one place only would make the runs test different versions without anything saying so.
 func TestMisePinsAgree(t *testing.T) {
 	root, err := RepoRoot()
 	if err != nil {
@@ -178,6 +178,19 @@ func TestMisePinsAgree(t *testing.T) {
 	}
 	if !regexp.MustCompile(`(?m)^ARG MISE_SHA256=[0-9a-f]{64}\s*$`).MatchString(dockerfile) {
 		t.Error("the Windows Dockerfile pins no sha256 of the mise archive, MISE_SHA256")
+	}
+	linuxfile := read("tests", "e2e", "linux", "Dockerfile")
+	linux := regexp.MustCompile(`(?m)^ARG MISE_VERSION=(\S+)\s*$`).FindStringSubmatch(linuxfile)
+	if linux == nil {
+		t.Fatal("the Linux Dockerfile pins no MISE_VERSION")
+	}
+	for _, arch := range []string{"X86_64", "AARCH64"} {
+		if !regexp.MustCompile(`(?m)^ARG MISE_SHA256_` + arch + `=[0-9a-f]{64}\s*$`).MatchString(linuxfile) {
+			t.Errorf("the Linux Dockerfile pins no sha256 of the mise archive, MISE_SHA256_%s", arch)
+		}
+	}
+	if linux[1] != image[1] {
+		t.Errorf("the Linux image carries mise %s, and the Windows image carries mise %s: move them together", linux[1], image[1])
 	}
 	action := regexp.MustCompile(`(?m)^\s+version: (\S+)\s*$`).FindStringSubmatch(step)
 	if action == nil {

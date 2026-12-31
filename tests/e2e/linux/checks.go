@@ -247,6 +247,32 @@ func checkDetectedLink(s *session, version string) {
 	s.ok("test -x " + systemPHP + "/bin/php")
 }
 
+// checkMiseInstall installs the spec with mise, with the checkout as the plugin, and
+// returns the version that was installed. The plugin is linked as php, since the
+// folder that vfox looks in has the name of the plugin. mise must have made its major
+// link, which is what checkDetectedMise is about.
+func checkMiseInstall(s *session, spec string) string {
+	s.t.Helper()
+	s.ok("mise plugins link --force php /plugin")
+	s.ok("mise install php@" + spec)
+	version := strings.TrimSpace(s.ok(miseInstalls + "/" + spec + `/bin/php -r 'echo PHP_VERSION;'`))
+	s.ok(fmt.Sprintf("test -d %[1]s/%[2]s && test ! -L %[1]s/%[2]s", miseInstalls, version))
+	major, _, _ := strings.Cut(version, ".")
+	s.ok("test -L " + miseInstalls + "/" + major)
+	return version
+}
+
+// checkDetectedMise checks that `vfox link --detect` links the folder of the version,
+// and not a link such as 8 or latest, which mise moves when it installs a newer PHP.
+func checkDetectedMise(s *session, version string) {
+	s.t.Helper()
+	s.ok("vfox link --detect -y php")
+	listed := common.StripANSI(s.ok("vfox list php"))
+	if want := miseInstalls + "/" + version + ")"; !strings.Contains(listed, want) {
+		s.t.Fatalf("vfox list php does not show a link to %s/%s:\n%s", miseInstalls, version, listed)
+	}
+}
+
 // checkSearch checks that `vfox search` lists the installed version. The
 // listing asks php.net, so it gets the retries.
 func checkSearch(ctx context.Context, s *session, version string, attempts int) {

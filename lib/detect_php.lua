@@ -152,6 +152,31 @@ local function php_exe(home)
     return exe
 end
 
+--- Follows a link to another folder of the same directory, such as mise's 8, 8.3 and
+--- latest, which mise moves to the newest version. A home that is no such link is
+--- returned as it is: Homebrew's opt links, which lead out of opt, are the paths to
+--- keep. Windows is left out, as it has no readlink.
+local function resolve_alias(home)
+    if is_windows() then
+        return home
+    end
+    local dir = parent(home)
+    -- An alias may lead to another alias. The limit ends a loop of links.
+    for _ = 1, 8 do
+        local target = read_lines("readlink " .. quote(home) .. " 2>/dev/null")[1]
+        if target == nil then
+            return home
+        end
+        target = target:gsub("/+$", ""):gsub("^%./+", "")
+        local is_name = target ~= "" and target ~= "." and target ~= ".." and not target:find("/", 1, true)
+        if not is_name and (target:sub(1, 1) ~= "/" or parent(target) ~= dir) then
+            return home
+        end
+        home = detect.join(dir, basename(target))
+    end
+    return home
+end
+
 --- Reads the version and the thread-safety of a PHP from `php -v`. Its first
 --- line reads "PHP 8.4.5 (cli) ..." and its build line names NTS or ZTS. Returns
 --- nil for anything that does not answer that way, such as a broken install.
@@ -356,9 +381,17 @@ function detect.find_all()
             return
         end
         seen[home] = true
-        local php = probe(home)
+        if php_exe(home) == nil then
+            return
+        end
+        local path = resolve_alias(home)
+        if path ~= home and seen[path] then
+            return
+        end
+        seen[path] = true
+        local php = probe(path)
         if php then
-            table.insert(found, { version = detect.version_name(php), path = home, note = note })
+            table.insert(found, { version = detect.version_name(php), path = path, note = note })
         end
     end
 
