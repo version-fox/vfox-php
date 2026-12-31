@@ -45,7 +45,7 @@ PHP 没有为这个架构发布构建。在 Windows on ARM 上没有可以安装
 
 ### `Compilation Failure: <command> did not succeed.`
 
-构建的某一步失败了。消息里会写出那条命令：`./buildconf --force`、带着选项的 `./configure`、`make` 或 `make install`；消息上方的输出会说明原因。在 Linux 上，缺少软件包通常会更早以 `ERROR: PHP cannot be built, because these build dependencies are missing` 停止安装，构建根本走不到这一步。
+构建的某一步失败了。消息里会写出那条命令：`./buildconf --force`、带着选项的 `./configure`、`make PHP=` 或 `make install PHP=`；消息上方的输出会说明原因。在 Linux 上，缺少软件包通常会更早以 `ERROR: PHP cannot be built, because these build dependencies are missing` 停止安装，构建根本走不到这一步。
 
 ### `gmp not found, not including in installation`
 
