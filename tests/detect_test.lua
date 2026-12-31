@@ -261,8 +261,8 @@ scene({
     which = { mise .. "/8/bin/php" },
     dirs = { [mise] = { "8", "8.3", "8.3.25", "8.3.26", "latest" } },
     links = {
-        [mise .. "/8"] = "./8.3",
-        [mise .. "/8.3"] = "./8.3.26",
+        [mise .. "/8"] = mise .. "/8.3",
+        [mise .. "/8.3"] = "./8.3.26/",
         [mise .. "/latest"] = mise .. "/8.3.26/",
     },
     files = {
