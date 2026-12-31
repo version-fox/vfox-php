@@ -6,6 +6,7 @@
 
 ## 未发布
 
+- `vfox link --detect php` 现在能在 Windows 上找到 mise 安装的 PHP，并在所有平台上读取 `MISE_DATA_DIR`。Windows 的 NTS 构建按具体版本链接，例如 `php@8.3.26-nts`（[#65](https://github.com/version-fox/vfox-php/issues/65)）。
 - 在 Linux 和 macOS 上，`vfox install php@8.4 --as web` 会编译插件选定的发布版本，并以指定的副本名安装。
 - 在 Linux 和 macOS 上，对于 mise 安装的版本，`vfox link --detect php` 现在链接该版本自己的文件夹，例如 `installs/php/8.3.26`。此前它链接的是 mise 的 `installs/php/8`，而 mise 会让它指向最新的 8.x，所以已链接的版本背后的 PHP 会改变（[#64](https://github.com/version-fox/vfox-php/issues/64)）。
 

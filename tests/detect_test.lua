@@ -286,6 +286,46 @@ expect_found(list, "8.3.25", mise .. "/8.3.25", "installed by mise")
 expect_found(list, "8.3.26", mise .. "/8.3.26", "installed by mise")
 print("mise's version links are resolved to the folder of the version")
 
+-- An override replaces the Unix default, including on macOS.
+for _, platform in ipairs({ "linux", "darwin" }) do
+    local root = "/some other data/installs/php"
+    scene({
+        os = platform,
+        env = { HOME = "/home/test", MISE_DATA_DIR = "/some other data" },
+        dirs = { [root] = { "8.3.26" }, [mise] = { "8.3.25" } },
+        files = { root .. "/8.3.26/bin/php", mise .. "/8.3.25/bin/php" },
+        probes = { [root .. "/8.3.26/bin/php"] = php_8_3_26, [mise .. "/8.3.25/bin/php"] = php_8_3_25 },
+    })
+    list = detect.find_all()
+    expect_count(list, 1)
+    expect_found(list, "8.3.26", root .. "/8.3.26", "installed by mise")
+end
+
+-- An alias also on PATH must not win over the release folder.
+for _, data in ipairs({ "", "D:\\tool data" }) do
+    local local_app = "C:\\Users\\test\\AppData\\Local"
+    local root = (data == "" and local_app .. "\\mise" or data) .. "\\installs\\php"
+    local names = { "8", "8.3", "8.3.26", "latest" }
+    local files, probes = {}, {}
+    for _, name in ipairs(names) do
+        local exe = root .. "\\" .. name .. "\\php.exe"
+        table.insert(files, exe)
+        probes[exe] = { "PHP 8.3.26 (cli) (built: Sep 23 2025 18:11:37) (NTS Visual C++ 2019 x64)" }
+    end
+    scene({
+        os = "windows",
+        env = { USERPROFILE = "C:\\Users\\test", LOCALAPPDATA = local_app, MISE_DATA_DIR = data },
+        dirs = { [root] = names },
+        files = files,
+        probes = probes,
+        which = { root .. "\\8\\php.exe" },
+    })
+    list = detect.find_all()
+    expect_count(list, 1)
+    expect_found(list, "8.3.26-nts", root .. "\\8.3.26", "installed by mise")
+end
+print("mise data directory overrides and Windows version folders are respected")
+
 -- A link that leads out of its folder is the install as its manager names it, so it is
 -- kept: Homebrew's opt links lead into the Cellar, and `mise link` to a folder elsewhere.
 scene({

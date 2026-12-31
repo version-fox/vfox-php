@@ -311,13 +311,35 @@ local function on_path()
     return homes
 end
 
+--- The directory containing mise's PHP versions. An explicit data directory
+--- replaces the platform default, including when it is on another drive.
+local function mise_installs()
+    local data = os.getenv("MISE_DATA_DIR")
+    if not data or data == "" then
+        if is_windows() then
+            local appdata = os.getenv("LOCALAPPDATA")
+            if not appdata or appdata == "" then
+                return nil
+            end
+            data = detect.join(appdata, "mise")
+        else
+            local home = home_dir()
+            if home == "" then
+                return nil
+            end
+            data = detect.join(home, ".local/share/mise")
+        end
+    end
+    return detect.join(detect.join(data, "installs"), "php")
+end
+
 --- The places where PHP installs are kept. The mode says what a place holds:
 ---   home      a PHP install itself;
 ---   children  PHP installs, one per child folder;
 ---   php       a folder of programs, of which the children named php are installs;
 ---   brew      Homebrew's opt folder, of which php and php@X.Y are installs;
 ---   deep      a tool cache laid out as <php>/<version>/<arch>.
-local function candidate_roots()
+local function candidate_roots(mise)
     local home = home_dir()
     local roots = {}
     local function add(path, note, mode)
@@ -331,6 +353,7 @@ local function candidate_roots()
         local programfiles = os.getenv("ProgramFiles") or "C:\\Program Files"
         local programfiles_x86 = os.getenv("ProgramFiles(x86)")
         local programdata = os.getenv("ProgramData") or "C:\\ProgramData"
+        add(mise, "installed by mise", "children")
         add(detect.join(detect.join(userprofile, "scoop"), "apps\\php"), "installed by Scoop", "children")
         add("C:\\xampp\\php", "installed by XAMPP", "home")
         add("C:\\laragon\\bin\\php", "installed by Laragon", "children")
@@ -361,9 +384,9 @@ local function candidate_roots()
     if home ~= "" then
         add(detect.join(home, ".linuxbrew/opt"), "installed by Homebrew", "brew")
         add(detect.join(home, ".asdf/installs/php"), "installed by asdf", "children")
-        add(detect.join(home, ".local/share/mise/installs/php"), "installed by mise", "children")
         add(detect.join(home, ".phpenv/versions"), "installed by phpenv", "children")
     end
+    add(mise, "installed by mise", "children")
     if RUNTIME and RUNTIME.osType == "darwin" then
         add("/Applications/MAMP/bin/php", "installed by MAMP", "children")
     end
@@ -375,10 +398,19 @@ end
 --- as vfox links the first and skips the rest.
 function detect.find_all()
     local found, seen = {}, {}
+    local mise = mise_installs()
 
     local function consider(home, note)
         if home == "" or seen[home] or is_vfox_managed(home) or is_shared(home) then
             return
+        end
+        -- mise moves these Windows junctions on upgrade. Only use the release
+        -- folder, even when the alias was discovered through PATH.
+        if is_windows() and mise and normalize(parent(home)) == normalize(mise) then
+            local name = basename(home):lower()
+            if name == "latest" or name:match("^%d+$") or name:match("^%d+%.%d+$") then
+                return
+            end
         end
         seen[home] = true
         if php_exe(home) == nil then
@@ -395,7 +427,7 @@ function detect.find_all()
         end
     end
 
-    for _, root in ipairs(candidate_roots()) do
+    for _, root in ipairs(candidate_roots(mise)) do
         if root.mode == "home" then
             consider(root.path, root.note)
         elseif root.mode == "deep" then

@@ -275,6 +275,31 @@ func checkNTS(s *session, version string) {
 	}
 }
 
+// checkMiseDetectedLink exercises detection with a real NTS build in a mise
+// release folder and a moving junction, without downloading a second PHP.
+func checkMiseDetectedLink(s *session, version string) {
+	s.t.Helper()
+	const data = `C:\mise data`
+	root := data + `\installs\php`
+	release := root + `\` + version
+	name := "php@" + version + "-nts"
+	s.ok(selectIn(ntsDir) + fmt.Sprintf(`$src = Split-Path (Get-Command php).Source;
+		New-Item -ItemType Directory -Path '%[1]s' -Force | Out-Null;
+		Get-ChildItem -LiteralPath $src | Copy-Item -Recurse -Destination '%[1]s';
+		New-Item -ItemType Junction -Path '%[2]s\%[3]s' -Target '%[1]s' | Out-Null`,
+		release, root, strings.Split(version, ".")[0]))
+	s.ok(fmt.Sprintf(`vfox uninstall '%s'`, name))
+
+	linked := common.StripANSI(s.ok(fmt.Sprintf(`$env:MISE_DATA_DIR = '%s'; vfox link --detect -y php`, data)))
+	if !strings.Contains(linked, name) || !strings.Contains(linked, release) {
+		s.t.Fatalf("mise PHP was not detected at %s:\n%s", release, linked)
+	}
+	listed := common.StripANSI(s.ok("vfox list php"))
+	if !strings.Contains(listed, release) {
+		s.t.Fatalf("the link does not use the release folder %s:\n%s", release, listed)
+	}
+}
+
 // systemPHPWin is a folder of its own at the root of C:, where a PHP installed by
 // hand would be. The run keeps a copy of its TS build there, so that
 // `vfox link --detect` has an install to find that vfox did not make.
