@@ -279,6 +279,9 @@ func runOne(ctx context.Context, t *testing.T, image, platform string, c common.
 	machine := strings.TrimSpace(s.ok("uname --machine"))
 	t.Logf("=== php@%s on %s (%s) ===", c.Spec, platform, machine)
 
+	if c.ZTS() {
+		installDistroPHP(s)
+	}
 	checkPlugin(s)
 	checkUnknownVersion(s)
 	checkInstall(s, c.Spec)

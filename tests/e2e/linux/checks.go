@@ -65,6 +65,16 @@ func checkUnknownVersion(s *session) {
 	}
 }
 
+// installDistroPHP puts Ubuntu's PHP on PATH, so that the build runs on a machine that
+// already has PHP. The build must not generate its sources again with that PHP.
+func installDistroPHP(s *session) {
+	s.t.Helper()
+	s.ok("apt-get update && apt-get install --assume-yes --no-install-recommends php-cli")
+	if php := strings.TrimSpace(s.ok("command -v php")); php != "/usr/bin/php" {
+		s.t.Fatalf("php resolves to %q, want /usr/bin/php", php)
+	}
+}
+
 // checkInstall installs the spec. PreInstall passes php.net's sha256 on for
 // Linux, and vfox must verify the download with it.
 func checkInstall(s *session, spec string) {

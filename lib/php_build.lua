@@ -593,6 +593,10 @@ local function darwin_environment(version, explicit)
 end
 
 -- Runs the steps of the build in the source directory, each with a message, as bin/install did.
+-- PHP= keeps make from running a PHP that configure found on PATH. make would use it to write
+-- files such as Zend/zend_vm_opcodes.h again, because vfox does not keep the timestamps of the
+-- tarball, and the opcodes header of PHP 8.1 to 8.4 then does not compile. With no PHP, make
+-- takes these files as the tarball ships them.
 local function compile(source_path, environment, args)
     local quoted = {}
     for _, arg in ipairs(args) do
@@ -601,8 +605,8 @@ local function compile(source_path, environment, args)
     local steps = {
         { "Running buildconfig...", "./buildconf --force" },
         { "Running ./configure " .. table.concat(args, " "), "./configure " .. table.concat(quoted, " ") },
-        { "Running make", "make" },
-        { "Running make install...", "make install" },
+        { "Running make", "make PHP=" },
+        { "Running make install...", "make install PHP=" },
     }
     for _, step in ipairs(steps) do
         php_build.notice(step[1])

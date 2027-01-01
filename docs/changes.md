@@ -9,6 +9,7 @@ What each release changed. Dates are in UTC: the day each release was published 
 - `vfox link --detect php` finds PHP installed by mise on Windows and respects `MISE_DATA_DIR` on all platforms. Windows NTS builds are linked by release, such as `php@8.3.26-nts` ([#65](https://github.com/version-fox/vfox-php/issues/65)).
 - On Linux and macOS, `vfox install php@8.4 --as web` builds the release selected by the plugin and installs it under the copy's name.
 - On Linux and macOS, `vfox link --detect php` links the folder of a version that mise installed, such as `installs/php/8.3.26`. Before, it linked mise's `installs/php/8`, which mise moves to the newest 8.x, so the PHP behind the linked version changed ([#64](https://github.com/version-fox/vfox-php/issues/64)).
+- On Linux and macOS, PHP 8.1 to 8.4 build on a machine that already has a PHP on `PATH`. `make` used that PHP to write `Zend/zend_vm_opcodes.h` again, and the build stopped with `error: operator '==' has no left operand`. The build now uses the files that the source tarball ships ([#67](https://github.com/version-fox/vfox-php/issues/67)).
 
 ## 0.3.5 (2026-12-07)
 
