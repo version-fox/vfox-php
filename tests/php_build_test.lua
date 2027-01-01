@@ -760,7 +760,8 @@ assert(H.links[apostrophe] == build_dir, "the install path links to the build di
 assert(mentions(build_commands(), "--prefix=" .. build_dir), "configure builds into the build directory")
 assert(not mentions(build_commands(), "Brien"), "no build step sees the apostrophe")
 local setup = php_build.quote(apostrophe .. "/bin/composer-setup.php")
-assert(mentions(H.commands, "=== '\\''ABCDEF'\\'' ? 0 : 1);' " .. setup), "the installer is passed as an argument")
+local check = "'exit(hash_file('\\''sha384'\\'', $argv[1]) === '\\''ABCDEF'\\'' ? 0 : 1);' " .. setup
+assert(mentions(H.commands, check), "the code reads the installer's path from its argument")
 assert(mentions(H.commands, setup .. " --install-dir="), "composer is installed")
 fresh({ links = { [apostrophe] = build_dir }, existing = { [build_dir] = true } })
 php_build.remove_build(apostrophe)
