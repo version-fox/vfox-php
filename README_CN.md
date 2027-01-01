@@ -43,6 +43,10 @@ vfox install php@8.4.5-zts  # 仅 Linux 和 macOS：8.4.5 的 ZTS（线程安全
 - **Linux 和 macOS** 编译源码发布包。CI 运行的架构：Linux amd64 和 arm64。
 - **Windows** 下载 x64 和 x86 的预编译版本。PHP 没有提供 Windows ARM64 版本，所以 Windows on ARM 上没有可以安装的版本。
 
+## 原生头文件与库（未发布）
+
+存在 `main/php.h` 时，`vfox include-path php` 会为源码构建打印 `include/php`。在 Windows 上存在导入库时，`vfox lib-path php` 会打印 `dev`。其他布局不报告目录。
+
 ## 文档
 
 **使用插件**

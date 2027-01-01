@@ -6,6 +6,7 @@
 
 ## 未发布
 
+- 存在 `main/php.h` 时，`vfox include-path php` 现在会为源码构建打印 `include/php`；在 Windows 上存在导入库时，`vfox lib-path php` 会打印 `dev`（[#60](https://github.com/version-fox/vfox-php/issues/60)）。
 - 在 Linux 和 macOS 上，`vfox install php@8.4 --as web` 会编译插件选定的发布版本，并以指定的副本名安装。
 - 在 Linux 和 macOS 上，对于 mise 安装的版本，`vfox link --detect php` 现在链接该版本自己的文件夹，例如 `installs/php/8.3.26`。此前它链接的是 mise 的 `installs/php/8`，而 mise 会让它指向最新的 8.x，所以已链接的版本背后的 PHP 会改变（[#64](https://github.com/version-fox/vfox-php/issues/64)）。
 - 在 Linux 和 macOS 上，`PATH` 上已有 PHP 的机器现在可以构建 PHP 8.1 到 8.4。此前 `make` 会用那个 PHP 重新生成 `Zend/zend_vm_opcodes.h`，构建因 `error: operator '==' has no left operand` 而停止。现在构建使用源码包自带的文件（[#67](https://github.com/version-fox/vfox-php/issues/67)）。

@@ -43,6 +43,12 @@ On Linux and macOS, PHP installation requires some dependencies: a compiler and 
 - **Linux and macOS** compile the source release. Architectures that CI runs: Linux amd64 and arm64.
 - **Windows** downloads x64 and x86 builds. PHP publishes no ARM64 build for Windows, so there is nothing to install on Windows on ARM.
 
+## Native headers and libraries (Unreleased)
+
+`vfox include-path php` prints `include/php` for source builds when `main/php.h`
+is present. On Windows, `vfox lib-path php` prints `dev` when the import library
+is present. Other layouts report nothing.
+
 ## Documentation
 
 **Using the plugin**
