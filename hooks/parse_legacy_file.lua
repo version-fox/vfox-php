@@ -34,7 +34,7 @@ local function decode(content)
     )
 end
 
---- Returns the first line of the file that is not blank, without the space around it.
+--- Returns the first word of the first line that is not blank, as phpenv reads the file.
 local function read_request(filepath)
     local file = io.open(filepath, "rb")
     if not file then
@@ -43,8 +43,8 @@ local function read_request(filepath)
     local content = file:read("*a") or ""
     file:close()
     for line in decode(content):gmatch("[^\r\n]+") do
-        local request = line:match("^%s*(.-)%s*$")
-        if request ~= "" then
+        local request = line:match("^%s*(%S+)")
+        if request then
             return request
         end
     end
@@ -56,11 +56,16 @@ end
 --- `system` and a version that is not installed select nothing. With the strategy
 --- latest_installed, a version that is not installed gives the newest plain build that
 --- is. latest_available does the same as the default: this hook runs at the prompt, so
---- it does not fetch the release list.
+--- it does not fetch the release list. mise gets the request as written: it matches it
+--- against what it has installed, and its getInstalledVersions returns every release.
 function PLUGIN:ParseLegacyFile(ctx)
     local request = read_request(ctx.filepath)
     if not request or not request:match("^%d") then
         return {}
+    end
+    -- mise passes args to this hook, and vfox does not.
+    if ctx.args then
+        return { version = request }
     end
     -- A plain call: vfox 1.x rejects the extra argument of ctx:getInstalledVersions().
     local names = ctx.getInstalledVersions() or {}

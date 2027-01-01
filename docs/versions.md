@@ -61,7 +61,7 @@ A line or a major given to `vfox use` takes the newest installed build of the de
 
 ## `.php-version` files
 
-vfox 0.4.0 and later read the `.php-version` file of a project, which `phpenv local` writes. The first line that is not blank counts:
+vfox 0.4.0 and later read the `.php-version` file of a project, which `phpenv local` writes. Releases before 0.7.1 have version files turned off: run `vfox config legacyVersionFile.enable true` there first. The first word of the first line that is not blank counts, as in phpenv:
 
 | The file says | vfox selects |
 | --- | --- |
@@ -71,7 +71,9 @@ vfox 0.4.0 and later read the `.php-version` file of a project, which `phpenv lo
 
 vfox does not install the version for you: run `vfox install php@8.4` first. A `.vfox.toml` in the same folder comes before the `.php-version`.
 
-With `vfox config legacyVersionFile.strategy latest_installed`, a version that is not installed selects the newest installed plain build instead. `latest_available` does the same as the default, `specified`: the plugin does not fetch the release list at the prompt. `vfox config legacyVersionFile.enable false` turns the version files off.
+With `vfox config legacyVersionFile.strategy latest_installed`, a version that is not installed selects the newest installed plain build instead. This needs vfox 0.7.0 or later: older releases do not pass the strategy to the plugin. `latest_available` does the same as the default, `specified`: the plugin does not fetch the release list at the prompt. `vfox config legacyVersionFile.enable false` turns the version files off.
+
+mise reads the file through the plugin too, after `mise settings add idiomatic_version_file_enable_tools php`. The plugin hands it the version as written, and mise matches it against the PHP versions that it has installed.
 
 ## Errors
 

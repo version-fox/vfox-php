@@ -60,6 +60,13 @@ assert(parse("\255\2548\0.\0004\1", linux) == nil, "a UTF-16 character that is n
 print("blank lines, line breaks and encodings are read")
 
 for _, strategy in ipairs({ "specified", "latest_available", "latest_installed" }) do
+    assert(parse("8.4.9 # pinned\n", linux, strategy) == "8.4.9", "only the first word counts, as in phpenv")
+    assert(parse("8.4.9 7.4.33\n", linux, strategy) == "8.4.9", "a second version is left out")
+    assert(parse("8.4\t# line\n", linux, strategy) == "8.4.14", "a line may have a comment too")
+end
+print("only the first word of the line is read")
+
+for _, strategy in ipairs({ "specified", "latest_available", "latest_installed" }) do
     assert(parse("", linux, strategy) == nil, "an empty file selects nothing")
     assert(parse("\n \n", linux, strategy) == nil, "a blank file selects nothing")
     assert(parse("system\n", linux, strategy) == nil, "system selects nothing")
@@ -74,6 +81,25 @@ end
 assert(parse("8.3\n", linux, "latest_installed") == "8.5.1", "latest_installed falls back to the newest plain build")
 assert(parse("8.3\n", { "8.4.15-zts" }, "latest_installed") == nil, "and never to a build of another type")
 print("what is not installed selects nothing, unless the strategy is latest_installed")
+
+--- Returns what the hook selects under mise, which passes args and lists every release.
+local function parse_mise(content)
+    local file = assert(io.open(path, "wb"))
+    file:write(content)
+    file:close()
+    return PLUGIN:ParseLegacyFile({
+        args = {},
+        filename = ".php-version",
+        filepath = path,
+        getInstalledVersions = function()
+            error("under mise this fetches the release list")
+        end,
+    }).version
+end
+assert(parse_mise("8.4 # line\n") == "8.4", "mise matches a line itself")
+assert(parse_mise("8.4.14\n") == "8.4.14", "and a full version")
+assert(parse_mise("system\n") == nil, "system selects nothing under mise too")
+print("mise gets the request as written")
 
 os.remove(path)
 assert(PLUGIN:ParseLegacyFile({ filepath = path }).version == nil, "a file that cannot be read selects nothing")
