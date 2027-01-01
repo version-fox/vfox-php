@@ -57,6 +57,18 @@ io.popen = function(command)
         lines = S.dirs[norm(command:match('^dir /b /ad "(.-)"'))] or {}
     elseif command:match("^readlink '(.-)'") then
         lines = { S.links[command:match("^readlink '(.-)'")] }
+    elseif command:find(" -n -r ", 1, true) then
+        local paths = {}
+        for hex in command:gmatch("hex2bin%('(%x+)'%)") do
+            local path = hex:gsub("..", function(pair)
+                return string.char(tonumber(pair, 16))
+            end)
+            table.insert(paths, norm(path))
+        end
+        local left, right = S.realpaths[paths[1]], S.realpaths[paths[2]]
+        if left and left == right then
+            lines = { "same" }
+        end
     elseif command:match("^powershell%.exe ") then
         local bytes = {}
         for byte in command:match("%[byte%[%]%]%(([%d,]+)%)"):gmatch("%d+") do
@@ -97,6 +109,10 @@ local function scene(opts)
     S.env = opts.env or {}
     S.files, S.dirs, S.which, S.probes = {}, {}, opts.which or {}, {}
     S.links = opts.links or {}
+    S.realpaths = {}
+    for path, physical in pairs(opts.realpaths or {}) do
+        S.realpaths[norm(path)] = physical
+    end
     for _, path in ipairs(opts.files or {}) do
         S.files[norm(path)] = true
     end
@@ -336,6 +352,30 @@ for _, data in ipairs({ "", "D:\\tool data" }) do
     expect_found(list, "8.3.26-nts", root .. "\\8.3.26", "installed by mise")
 end
 print("mise data directory overrides and Windows version folders are respected")
+
+-- The target mise writes uses the physical directory. Its spelling can differ
+-- from MISE_DATA_DIR even when the release is a sibling of the alias.
+local physical = [[D:\work\md\installs\php]]
+for _, data in ipairs({ [[D:\work\\md]], [[D:\work\.\md]], [[D:\work\x\..\md]], [[D:\junction to md]] }) do
+    local root = data .. [[\installs\php]]
+    local alias, release = root .. [[\8]], root .. [[\8.3.26]]
+    for _, target_dir in ipairs({ physical, [[D:\other\installs\php]] }) do
+        local external = target_dir ~= physical
+        scene({
+            os = "windows",
+            env = { MISE_DATA_DIR = data },
+            dirs = { [root] = { "8", "8.3.26" } },
+            files = { alias .. [[\php.exe]], release .. [[\php.exe]] },
+            probes = { [alias .. [[\php.exe]]] = php_8_3_26, [release .. [[\php.exe]]] = php_8_3_26 },
+            links = { [alias] = target_dir .. [[\8.3.26]] },
+            realpaths = { [root] = physical, [target_dir] = target_dir },
+        })
+        list = PLUGIN:Detect({})
+        expect_count(list, 1)
+        expect_found(list, "8.3.26-nts", external and alias or release, "installed by mise")
+    end
+end
+print("Windows mise aliases use the physical parent and preserve external links with the same basename")
 
 -- A linked mise version can point outside the data directory. The alias itself
 -- must be kept, and a real directory named with a major/minor version must not

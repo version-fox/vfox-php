@@ -174,6 +174,29 @@ local function read_link(home)
     return read_lines(command)[1]
 end
 
+--- Compare a Windows mise directory with a junction target's parent. PHP's
+--- realpath also resolves junctions in ancestors; merely cleaning separators
+--- and dots would still miss an alias for the entire mise data directory.
+local function same_directory(left, right, home)
+    if not is_windows() then
+        return normalize(left) == normalize(right)
+    end
+    if left:gsub("/", "\\") == right:gsub("/", "\\") then
+        return true
+    end
+    -- Pass the path bytes as hex, not shell or PHP syntax. Use the candidate's
+    -- own PHP with no ini; if either directory cannot be resolved, keep the link.
+    local function path_arg(path)
+        local hex = path:gsub(".", function(c)
+            return string.format("%02x", c:byte())
+        end)
+        return "realpath(hex2bin('" .. hex .. "'))"
+    end
+    local code = "$a=" .. path_arg(left) .. ";if ($a!==false && $a===" .. path_arg(right) .. ") echo 'same';"
+    local command = '""' .. detect.join(home, "php.exe") .. '" -n -r "' .. code .. '" 2>nul"'
+    return read_lines(command)[1] == "same"
+end
+
 --- Follows a link to another folder of the same directory, such as mise's 8, 8.3 and
 --- latest, which mise moves to the newest version. A home that is no such link is
 --- returned as it is: Homebrew's opt links and externally linked mise versions
@@ -192,7 +215,7 @@ local function resolve_alias(home)
         target = target:gsub("/+$", ""):gsub("^%./+", "")
         local is_name = target ~= "" and target ~= "." and target ~= ".." and not target:find("/", 1, true)
         local absolute = target:sub(1, 1) == "/" or (is_windows() and target:match("^%a:/") ~= nil)
-        if not is_name and (not absolute or normalize(parent(target)) ~= normalize(dir)) then
+        if not is_name and (not absolute or not same_directory(parent(target), dir, home)) then
             return home
         end
         home = detect.join(dir, basename(target))
@@ -446,8 +469,8 @@ function detect.find_all()
             not is_windows()
             or (
                 mise
-                and normalize(parent(home)) == normalize(mise)
                 and (name == "latest" or name:match("^%d+$") or name:match("^%d+%.%d+$"))
+                and same_directory(parent(home), mise, home)
             )
         then
             path = resolve_alias(home)
