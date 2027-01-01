@@ -97,6 +97,20 @@ Windows PowerShell 在核对或运行安装程序之前就失败了，所以插�
 
 注册表已记录该运行库（或刚刚安装了它），但 `php.exe` 仍无法启动。请重启 Windows，然后重新安装 PHP。如果仍然失败，请从 [Microsoft](https://aka.ms/vc14/vc_redist.x64.exe) 安装最新的 Redistributable（x86 版 PHP 则安装 `vc_redist.x86.exe`），或在“应用和功能”中修复它（x64 或 x86 项），然后重新安装 PHP。
 
+### `PHP cannot load its php.ini and extensions from <path>`
+
+安装文件夹的路径很可能含有 Windows 系统代码页中没有的字符，例如英文版 Windows 上的 `张伟`。PHP 找不到这种文件夹中的 `php.ini`。请为 vfox 的 SDK 指定一个路径只含 ASCII 字符的文件夹，然后重新安装 PHP：
+
+```shell
+vfox config storage.sdkPath "C:\vfox-sdks"
+```
+
+使用 mise 时，请改为把 `MISE_DATA_DIR` 设为这样的文件夹。
+
+### `PHP does not start from <path>`
+
+安装文件夹的路径含有 `;`，或含有两个 `%` 之间的变量名，例如 `%TEMP%`。`php.exe` 在路径含 `;` 的文件夹中找不到它自己的 DLL，而 `cmd.exe` 会替换该变量。请按上文为 vfox 指定一个不含它们的文件夹，然后重新安装 PHP。
+
 ### `The code execution cannot proceed because VCRUNTIME140.dll was not found`
 
 你自己启动 `php.exe` 时，如果该 PHP 缺少 Microsoft Visual C++ Redistributable，Windows 会显示这条提示。请从 [Microsoft](https://aka.ms/vc14/vc_redist.x64.exe) 安装 x64 版（x86 版 PHP 则安装 `vc_redist.x86.exe`），然后重新运行 PHP。`vfox install` 会在安装过程中补装它。

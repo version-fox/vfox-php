@@ -61,11 +61,13 @@ Windows needs no compiler. The builds load the Microsoft Visual C++ v14 Redistri
 
 - installs the Redistributable when the registry does not record it, or records one that is older than the Visual C++ toolset that built `php.exe`. PHP 8.6 is built with Visual Studio 2026, so it needs the runtime of 14.51 or later, and the runtime of Visual Studio 2022 (14.44) is too old for it. The plugin downloads the latest x64 build from [Microsoft](https://aka.ms/vc14/vc_redist.x64.exe), or the x86 build (`vc_redist.x86.exe`) for x86 PHP, checks that Microsoft signed it, and runs it silently. The installer needs administrator rights, so Windows asks for permission first. If the download or the install fails, the install stops and names the link to install the build yourself;
 - runs `php.exe` once. If it does not start, the install stops there and says how to repair the Redistributable, before it writes `php.ini` or downloads Composer;
-- writes `php.ini` next to `php.exe`, from `php.ini-development`. It sets `extension_dir` to the absolute `ext` folder and enables `openssl`, so Composer can fetch packages over HTTPS;
+- writes `php.ini` next to `php.exe`, from `php.ini-development`. It sets `extension_dir` to the absolute `ext` folder, or to `ext` when the install path has a letter that is not ASCII, and enables `openssl`, so Composer can fetch packages over HTTPS;
 - downloads Composer's installer from getcomposer.org and checks it against the sha384 that Composer publishes. If they differ, the install stops and Composer is not installed. The check is made by PHP, which is already in place at that point;
 - runs the installer with `php.exe`, and writes a `composer.bat` next to it.
 
 Install paths may hold spaces, as a Windows user profile often does. The plugin quotes them: CI installs into `C:\vfox home`.
+
+They may also hold letters that are not ASCII, apostrophes, `%` and `^`, as in `C:\Users\José` and `C:\Users\O'Brien`. The system code page of Windows must have the letters: on an English Windows, `C:\Users\José` works and `C:\Users\张伟` does not, because PHP does not find the `php.ini` in that folder. The install then stops and names the folder, see [troubleshooting](troubleshooting.md#php-cannot-load-its-phpini-and-extensions-from-path). A `;` or the name of a variable between two `%`, such as `%TEMP%`, does not work in the path. The install [names the folder](troubleshooting.md#php-does-not-start-from-path) there too.
 
 If you start `php.exe` yourself and Windows reports that `VCRUNTIME140.dll` was not found, the Redistributable is missing for that PHP. Install the build named above, then run `php.exe` again.
 

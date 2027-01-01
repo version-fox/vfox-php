@@ -331,6 +331,48 @@ func checkSearch(ctx context.Context, s *session, version string, attempts int) 
 	}
 }
 
+// folderEnv starts a step that runs vfox with home as its home.
+func folderEnv(home string) string {
+	return fmt.Sprintf(`$env:VFOX_HOME = '%s'; `, strings.ReplaceAll(home, `'`, `''`))
+}
+
+// addPluginIn makes the folder home, and adds the plugin there.
+func addPluginIn(s *session, home string) {
+	s.t.Helper()
+	s.ok(folderEnv(home) + `New-Item -ItemType Directory -Force -Path $env:VFOX_HOME, (Join-Path $env:VFOX_HOME 'plugin') | Out-Null; ` +
+		`vfox add -s '` + pluginZip + `'`)
+}
+
+// checkFolderInstall installs the latest PHP in home, and returns the output of the install. It
+// runs the php.exe of that home by its path, from another folder: PHP must load openssl, and run
+// the Composer next to it.
+func checkFolderInstall(s *session, home string) string {
+	s.t.Helper()
+	addPluginIn(s, home)
+	install := s.ok(folderEnv(home) + fmt.Sprintf(`Set-Location '%s'; vfox install 'php@latest'`, workDir))
+
+	php := folderEnv(home) + fmt.Sprintf(`Set-Location '%s'; $php = Get-ChildItem -LiteralPath $env:VFOX_HOME -Recurse -Filter php.exe | Select-Object -First 1; `, workDir)
+	modules := s.ok(php + `& $php.FullName -m`)
+	if missing := common.MissingModules(modules, common.WindowsModules...); len(missing) > 0 {
+		s.t.Fatalf("php -m in %s lacks %v:\n%s", home, missing, modules)
+	}
+	if out := s.ok(php + `& $php.FullName (Join-Path $php.DirectoryName 'composer.phar') --version`); !strings.Contains(out, "Composer version") {
+		s.t.Fatalf("composer --version in %s printed %q", home, out)
+	}
+	return install
+}
+
+// checkFolderRefused checks that an install in home, which PHP cannot use, fails and blames the
+// folder.
+func checkFolderRefused(s *session, home string) {
+	s.t.Helper()
+	addPluginIn(s, home)
+	code, out := s.run(folderEnv(home) + fmt.Sprintf(`Set-Location '%s'; vfox install 'php@latest'`, workDir))
+	if want := "PHP cannot load its php.ini and extensions from"; code == 0 || !strings.Contains(common.StripANSI(out), want) {
+		s.t.Fatalf("install in %s: exit %d, want a failure that says %q:\n%s", home, code, want, out)
+	}
+}
+
 // miseEnv starts a step that runs mise: it puts mise on the PATH, and keeps everything that mise
 // stores under dir, so that dir decides whether the folders of mise hold a space, as the folders
 // of a user name with a space do. MISE_YES answers the questions that mise would ask.
