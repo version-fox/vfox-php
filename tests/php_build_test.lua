@@ -711,7 +711,9 @@ assert(#build == 4, "buildconf, configure, make and make install: " .. #build)
 assert(string.find(build[1], "./buildconf --force", 1, true), build[1])
 assert(string.find(build[2], "./configure '--with-openssl'", 1, true), build[2])
 assert(string.find(build[2], "'--prefix=" .. plain .. "'", 1, true), "configure is given the install path")
-assert(string.find(build[3], "&& make", 1, true) and string.find(build[4], "&& make install", 1, true))
+-- PHP= keeps make from generating files again with a PHP that is on PATH.
+assert(string.find(build[3], "&& make PHP=$"), build[3])
+assert(string.find(build[4], "&& make install PHP=$"), build[4])
 assert(
     H.files[plain .. "/conf.d/php.ini"] == "# add system-wide php configuration options here\n",
     "the php.ini is written"

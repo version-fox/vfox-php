@@ -45,7 +45,7 @@ The install path is a link, but to a directory that the plugin did not make, so 
 
 ### `Compilation Failure: <command> did not succeed.`
 
-A step of the build failed. The message names the command, which is `./buildconf --force`, `./configure` with its options, `make` or `make install`, and the output above the message says why. On Linux, a missing package usually stops the install earlier, with `ERROR: PHP cannot be built, because these build dependencies are missing`, so the build does not get this far.
+A step of the build failed. The message names the command, which is `./buildconf --force`, `./configure` with its options, `make PHP=` or `make install PHP=`, and the output above the message says why. On Linux, a missing package usually stops the install earlier, with `ERROR: PHP cannot be built, because these build dependencies are missing`, so the build does not get this far.
 
 ### `gmp not found, not including in installation`
 
