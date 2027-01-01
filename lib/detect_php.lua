@@ -175,14 +175,14 @@ local function read_link(home)
 end
 
 --- Compare a Windows mise directory with a junction target's parent. PHP's
---- realpath also resolves junctions in ancestors; merely cleaning separators
---- and dots would still miss an alias for the entire mise data directory.
+--- realpath can resolve a junction in the mise data directory itself, which
+--- merely cleaning separators and dots cannot do.
 local function same_directory(left, right, home)
-    if not is_windows() then
-        return normalize(left) == normalize(right)
-    end
-    if left:gsub("/", "\\") == right:gsub("/", "\\") then
+    if normalize(left) == normalize(right) then
         return true
+    end
+    if not is_windows() then
+        return false
     end
     -- Pass the path bytes as hex, not shell or PHP syntax. Use the candidate's
     -- own PHP with no ini; if either directory cannot be resolved, keep the link.
@@ -192,9 +192,15 @@ local function same_directory(left, right, home)
         end)
         return "realpath(hex2bin('" .. hex .. "'))"
     end
-    local code = "$a=" .. path_arg(left) .. ";if ($a!==false && $a===" .. path_arg(right) .. ") echo 'same';"
+    local code = "$a="
+        .. path_arg(left)
+        .. ";$b="
+        .. path_arg(right)
+        .. ";if ($a!==false && $b!==false) echo $a,PHP_EOL,$b;"
     local command = '""' .. detect.join(home, "php.exe") .. '" -n -r "' .. code .. '" 2>nul"'
-    return read_lines(command)[1] == "same"
+    local paths = read_lines(command)
+    -- PHP may return different casing on a case-insensitive filesystem.
+    return #paths == 2 and normalize(paths[1]) == normalize(paths[2])
 end
 
 --- Follows a link to another folder of the same directory, such as mise's 8, 8.3 and

@@ -66,8 +66,8 @@ io.popen = function(command)
             table.insert(paths, norm(path))
         end
         local left, right = S.realpaths[paths[1]], S.realpaths[paths[2]]
-        if left and left == right then
-            lines = { "same" }
+        if left and right then
+            lines = { left, right }
         end
     elseif command:match("^powershell%.exe ") then
         local bytes = {}
@@ -354,9 +354,10 @@ end
 print("mise data directory overrides and Windows version folders are respected")
 
 -- The target mise writes uses the physical directory. Its spelling can differ
--- from MISE_DATA_DIR even when the release is a sibling of the alias.
+-- from MISE_DATA_DIR even when the release is a sibling of the alias. PHP may
+-- also return the same directory with different casing on Windows.
 local physical = [[D:\work\md\installs\php]]
-for _, data in ipairs({ [[D:\work\\md]], [[D:\work\.\md]], [[D:\work\x\..\md]], [[D:\junction to md]] }) do
+for _, data in ipairs({ [[D:\work\\md]], [[D:\work\.\md]], [[D:\work\x\..\md]], [[D:\junction to md]], [[d:\WORK\MD]] }) do
     local root = data .. [[\installs\php]]
     local alias, release = root .. [[\8]], root .. [[\8.3.26]]
     for _, target_dir in ipairs({ physical, [[D:\other\installs\php]] }) do
@@ -368,7 +369,7 @@ for _, data in ipairs({ [[D:\work\\md]], [[D:\work\.\md]], [[D:\work\x\..\md]], 
             files = { alias .. [[\php.exe]], release .. [[\php.exe]] },
             probes = { [alias .. [[\php.exe]]] = php_8_3_26, [release .. [[\php.exe]]] = php_8_3_26 },
             links = { [alias] = target_dir .. [[\8.3.26]] },
-            realpaths = { [root] = physical, [target_dir] = target_dir },
+            realpaths = { [root] = physical, [target_dir] = target_dir:upper() },
         })
         list = PLUGIN:Detect({})
         expect_count(list, 1)

@@ -294,16 +294,16 @@ func checkMiseDetectedLink(s *session, version string) {
 	// release even when invoked with a different spelling of the data directory.
 	s.ok(`New-Item -ItemType Directory -Path 'C:\mise fixtures\x' | Out-Null;
 		New-Item -ItemType Junction -Path 'C:\mise fixtures\view' -Target 'C:\mise fixtures\data' | Out-Null`)
-	for _, spelling := range []string{data, `C:\mise fixtures\\data`, `C:\mise fixtures\.\data`, `C:\mise fixtures\x\..\data`, `C:\mise fixtures\view`} {
+	for _, spelling := range []string{data, `c:\MISE FIXTURES\DATA`, `C:\mise fixtures\\data`, `C:\mise fixtures\.\data`, `C:\mise fixtures\x\..\data`, `C:\mise fixtures\view`} {
 		linked := common.StripANSI(s.ok(fmt.Sprintf(`$env:MISE_DATA_DIR = '%s'; vfox link --detect -y php`, spelling)))
 		// vfox may clean the prefix when it creates the link. It must still
 		// name the exact release, not just the moving major/minor alias.
 		want := `\installs\php\` + version
-		if !strings.Contains(linked, name) || !strings.Contains(linked, want) {
+		if !strings.Contains(linked, name) || !strings.Contains(strings.ToLower(linked), want) {
 			s.t.Fatalf("mise data %s: PHP was not detected at the release folder:\n%s", spelling, linked)
 		}
 		listed := common.StripANSI(s.ok("vfox list php"))
-		if !strings.Contains(listed, want) {
+		if !strings.Contains(strings.ToLower(listed), want) {
 			s.t.Fatalf("mise data %s: the link does not use the release folder:\n%s", spelling, listed)
 		}
 		s.ok(fmt.Sprintf(`vfox uninstall '%s'`, name))
