@@ -55,8 +55,12 @@ function util.compare_versions(v1, v2)
 end
 
 --- The pattern of the installed names that a line or a major selects: the plain
---- names of its releases, which carry no -zts or -nts. Nil for any other version.
+--- names of its releases, which carry no -zts or -nts. No version selects them all.
+--- Nil for any other version.
 local function plain_builds(version)
+    if not version then
+        return "^%d+%.%d+%.%d+$"
+    end
     local major, minor = version:match("^(%d+)%.(%d+)$")
     if major then
         return "^" .. major .. "%." .. minor .. "%.%d+$"
@@ -72,10 +76,7 @@ end
 --- the major, or of any release when no version is given. Nil when there is none,
 --- or when the version is not a line or a major.
 function util.newest_plain_build(names, version)
-    local pattern = "^%d+%.%d+%.%d+$"
-    if version then
-        pattern = plain_builds(version)
-    end
+    local pattern = plain_builds(version)
     if not pattern then
         return nil
     end
