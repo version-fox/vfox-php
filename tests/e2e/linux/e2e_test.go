@@ -289,6 +289,8 @@ func runOne(ctx context.Context, t *testing.T, image, platform string, c common.
 	checkRuntime(s, c, version, pcreJITEnabled)
 	if c.ZTS() {
 		checkLineSkipsZTS(s, version)
+	} else {
+		checkVersionFile(s, version)
 	}
 	checkSearch(ctx, s, version, attempts)
 }

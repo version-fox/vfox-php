@@ -47,6 +47,8 @@ NOTE:
 
  --]]
 PLUGIN.manifestUrl = "https://github.com/version-fox/vfox-php/releases/download/manifest/manifest.json"
+--- The version files of other version managers that hooks/parse_legacy_file.lua reads
+PLUGIN.legacyFilenames = { ".php-version" }
 -- Some things that need user to be attention!
 PLUGIN.notes = {
     "For macOS and Linux user:",

@@ -205,6 +205,24 @@ func checkRuntime(s *session, c common.Combo, version, pcreJIT string) {
 	}
 }
 
+// versionFileDir is a project whose only version file is a .php-version.
+const versionFileDir = "/work-php-version"
+
+// checkVersionFile checks that a .php-version selects the installed PHP, for the
+// full version and for its line.
+func checkVersionFile(s *session, version string) {
+	s.t.Helper()
+	line := version[:strings.LastIndex(version, ".")]
+	for _, request := range []string{version, line} {
+		s.ok(fmt.Sprintf("mkdir -p %[1]s && echo %[2]s > %[1]s/.php-version", versionFileDir, request))
+		got := strings.TrimSpace(s.ok(fmt.Sprintf(
+			`cd %s && eval "$(vfox activate bash)" && eval "$(vfox env --shell bash)" && php -r 'echo PHP_VERSION;'`, versionFileDir)))
+		if got != version {
+			s.t.Fatalf("a .php-version with %s selected PHP %q, want %s", request, got, version)
+		}
+	}
+}
+
 // checkLineSkipsZTS checks that a line of the release does not select the
 // thread-safe install of it. Only the -zts build is installed in this container,
 // so `vfox use` of the line must fail as not installed: a line takes the plain

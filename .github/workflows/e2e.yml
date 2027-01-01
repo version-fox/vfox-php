@@ -158,3 +158,12 @@ jobs:
           php -v
           php -m
           composer -V
+
+          # A .php-version with the line selects the same PHP.
+          version=$(php -r 'echo PHP_VERSION;')
+          mkdir "$RUNNER_TEMP/php-version"
+          cd "$RUNNER_TEMP/php-version"
+          echo "${version%.*}" > .php-version
+          eval "$(vfox env --shell bash)"
+          [[ "$(php -r 'echo PHP_VERSION;')" == "$version" ]]
+          vfox current php | grep -F "$version"

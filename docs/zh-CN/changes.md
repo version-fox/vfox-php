@@ -10,6 +10,7 @@
 - 在 Linux 和 macOS 上，对于 mise 安装的版本，`vfox link --detect php` 现在链接该版本自己的文件夹，例如 `installs/php/8.3.26`。此前它链接的是 mise 的 `installs/php/8`，而 mise 会让它指向最新的 8.x，所以已链接的版本背后的 PHP 会改变（[#64](https://github.com/version-fox/vfox-php/issues/64)）。
 - 在 Linux 和 macOS 上，`PATH` 上已有 PHP 的机器现在可以构建 PHP 8.1 到 8.4。此前 `make` 会用那个 PHP 重新生成 `Zend/zend_vm_opcodes.h`，构建因 `error: operator '==' has no left operand` 而停止。现在构建使用源码包自带的文件（[#67](https://github.com/version-fox/vfox-php/issues/67)）。
 - Windows：安装文件夹的路径含有非 ASCII 字符、撇号、`%` 或 `^` 时，例如 `C:\Users\José` 和 `C:\Users\O'Brien`，现在可以安装 PHP。此前安装会失败，错误信息却归咎于 Visual C++ Redistributable 或 Composer 的下载。如果路径含有 Windows 系统代码页中没有的字符，PHP 找不到它的 `php.ini`；如果路径含有 `;` 或 `%TEMP%` 这样的变量名，PHP 无法启动。现在安装会在这些情况下指出该文件夹（[#47](https://github.com/version-fox/vfox-php/issues/47)）。
+- `.php-version` 文件（phpenv 写的那种）会选中文件所写的已安装 PHP。`8` 和 `8.4` 取已安装的最新的不带后缀的构建，未安装的版本什么也不选（见[版本](versions.md#php-version-文件)，[#62](https://github.com/version-fox/vfox-php/issues/62)）。
 
 ## 0.3.5（2026-12-07）
 

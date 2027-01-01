@@ -59,6 +59,20 @@ vfox names an installed PHP after its release: `8.5.12`, `8.5.12-nts` for an NTS
 
 A line or a major given to `vfox use` takes the newest installed build of the default type, which is the plain name: the NTS build on Linux and macOS, the TS build on Windows. So `vfox use php@8.4` does not select a `-zts` or `-nts` build of 8.4, even one that is installed and newer. To select one, name it: `vfox use php@8.4.5-zts`. A version that is not installed is reported as not installed, and `vfox use` does not take a build of another type instead.
 
+## `.php-version` files
+
+vfox 0.4.0 and later read the `.php-version` file of a project, which `phpenv local` writes. The first line that is not blank counts:
+
+| The file says | vfox selects |
+| --- | --- |
+| `8.4.14`, or a name such as `8.4.14-zts` | that installed PHP |
+| `8` or `8.4` | the newest installed build of the default type, as `vfox use` does |
+| `system`, or a version that is not installed | nothing |
+
+vfox does not install the version for you: run `vfox install php@8.4` first. A `.vfox.toml` in the same folder comes before the `.php-version`.
+
+With `vfox config legacyVersionFile.strategy latest_installed`, a version that is not installed selects the newest installed plain build instead. `latest_available` does the same as the default, `specified`: the plugin does not fetch the release list at the prompt. `vfox config legacyVersionFile.enable false` turns the version files off.
+
 ## Errors
 
 - `PHP version not found: 8.4.9`: no release matches. Check the spelling against `vfox search php`.

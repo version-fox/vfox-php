@@ -34,6 +34,8 @@ vfox install php@8.4.5-zts  # 仅 Linux 和 macOS：8.4.5 的 ZTS（线程安全
 
 在 Windows 上，不带后缀的版本是线程安全（TS）版本，`-nts` 选择非线程安全（NTS）版本。在 Linux 和 macOS 上，不带后缀的版本是 NTS 版本，`-zts` 选择线程安全版本。版本如何匹配、列表来自哪里，以及可能看到的错误，见 [docs/zh-CN/versions.md](docs/zh-CN/versions.md)。
 
+项目中有 `.php-version` 文件（phpenv 写的那种）时，会选中文件所写的已安装 PHP。见 [docs/zh-CN/versions.md](docs/zh-CN/versions.md#php-version-文件)。
+
 ## 前置条件
 
 在 Linux 和 macOS 上安装 PHP 需要一些依赖：编译器，以及 PHP 编译时要链接的开发库。每个系统需要的软件包见 [docs/zh-CN/platforms.md](docs/zh-CN/platforms.md)。在 Windows 上，构建需要 Microsoft Visual C++ v14 Redistributable（2015-2026；x64，x86 版 PHP 需要 x86 版）。缺少或比 PHP 构建所需的更旧时，安装会补装它，过程中 Windows 会先询问是否允许运行 Microsoft 的安装程序。见 [docs/zh-CN/platforms.md](docs/zh-CN/platforms.md#windows)。

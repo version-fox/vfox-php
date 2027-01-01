@@ -54,6 +54,40 @@ function util.compare_versions(v1, v2)
     return 0
 end
 
+--- The pattern of the installed names that a line or a major selects: the plain
+--- names of its releases, which carry no -zts or -nts. Nil for any other version.
+local function plain_builds(version)
+    local major, minor = version:match("^(%d+)%.(%d+)$")
+    if major then
+        return "^" .. major .. "%." .. minor .. "%.%d+$"
+    end
+    major = version:match("^(%d+)$")
+    if major then
+        return "^" .. major .. "%.%d+%.%d+$"
+    end
+    return nil
+end
+
+--- Returns the newest of the installed names that is a plain build of the line or
+--- the major, or of any release when no version is given. Nil when there is none,
+--- or when the version is not a line or a major.
+function util.newest_plain_build(names, version)
+    local pattern = "^%d+%.%d+%.%d+$"
+    if version then
+        pattern = plain_builds(version)
+    end
+    if not pattern then
+        return nil
+    end
+    local newest
+    for _, name in ipairs(names) do
+        if name:match(pattern) and (not newest or util.compare_versions(name, newest) > 0) then
+            newest = name
+        end
+    end
+    return newest
+end
+
 function util.filter_windows_version(version)
     return util.starts_with(version, "php")
         and not util.starts_with(version, "php-debug")
