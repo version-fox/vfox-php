@@ -43,6 +43,11 @@ On Linux and macOS, PHP installation requires some dependencies: a compiler and 
 - **Linux and macOS** compile the source release. Architectures that CI runs: Linux amd64 and arm64.
 - **Windows** downloads x64 and x86 builds. PHP publishes no ARM64 build for Windows, so there is nothing to install on Windows on ARM.
 
+## Native fingerprints (Unreleased)
+
+`vfox doctor` reports a changed bundled Composer signature or PHP header version.
+A missing Composer or `include/php/main/php_version.h` adds no fact.
+
 ## Documentation
 
 **Using the plugin**
