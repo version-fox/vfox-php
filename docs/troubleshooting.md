@@ -23,7 +23,11 @@ PHP publishes no build for this architecture. On Windows on ARM there is nothing
 
 ## `Failed to fetch PHP releases from <address>: ...`
 
-The plugin could not read the release list. The address is the one it tried. Open it in a browser, or with `curl`, to see whether it is reachable. Behind a proxy, configure vfox's proxy as you would for any download. If the address answers, retry: a request that fails once often works the second time.
+The plugin could not read the release list or, when the address ends in `sha256sum.txt`, the checksums of the Windows builds. The address is the one it tried. Open it in a browser, or with `curl`, to see whether it is reachable. Behind a proxy, configure vfox's proxy as you would for any download. If the address answers, retry: a request that fails once often works the second time.
+
+## `No sha256 for <file> in <address>`
+
+On Windows, windows.php.net lists this build as a current release, but its `sha256sum.txt` has no line for it, so the plugin does not install it unchecked. Try again later, or install another version from `vfox search php`.
 
 ## `The Composer installer does not match the sha384 that Composer publishes`
 

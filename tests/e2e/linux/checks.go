@@ -80,8 +80,8 @@ func installDistroPHP(s *session) {
 func checkInstall(s *session, spec string) {
 	s.t.Helper()
 	out := s.ok(fmt.Sprintf("mkdir -p %[1]s && cd %[1]s && vfox install php@%[2]s", workDir, spec))
-	if !strings.Contains(out, "Verifying checksum") {
-		s.t.Fatalf("php@%s: vfox did not verify the download:\n%s", spec, out)
+	if common.VerifiedSHA256(out) == "" {
+		s.t.Fatalf("php@%s: vfox did not verify the download with a sha256:\n%s", spec, out)
 	}
 }
 

@@ -31,6 +31,12 @@ package.preload.http = function()
         end,
     }
 end
+-- The release list is replaced below. hooks_test.lua checks the sha256 of the Windows builds.
+package.preload.releases = function()
+    return {
+        windows_sha256 = function() end,
+    }
+end
 package.preload.php_build = function()
     return {
         install = function(path, version, zts)

@@ -7,7 +7,7 @@
 ```
 metadata.lua            插件名、版本、主页、提示信息和最低 vfox 版本
 hooks/available.lua     vfox search：发布版本列表
-hooks/pre_install.lua   vfox install：选定发布版本，返回 URL、安装名，以及 Linux 和 macOS 上的校验和
+hooks/pre_install.lua   vfox install：选定发布版本，返回 URL、安装名和校验和；存档中的 Windows 构建没有校验和
 hooks/post_install.lua  下载之后：Linux 和 macOS 上编译 PHP；Windows 上缺少运行库或运行库过旧时安装它，再写入 php.ini 并安装 Composer
 hooks/env_keys.lua      选中 PHP 的 PATH
 hooks/pre_use.lua       vfox use：版本对应的已安装 PHP；版本系列取默认类型的构建
@@ -33,7 +33,7 @@ vfox 会加载 `metadata.lua`，在某个命令需要时调用对应的 hook，�
 | 你运行 | Hook | 作用 |
 | --- | --- | --- |
 | `vfox search php` | `Available` | 列出发布版本，来自 `lib/releases.lua` |
-| `vfox install php@8.4` | `PreInstall` | 解析版本，返回 URL、安装名，以及 Linux 和 macOS 上的校验和：sha256，最旧的发布版本则是 md5 |
+| `vfox install php@8.4` | `PreInstall` | 解析版本，返回 URL、安装名和校验和：sha256，最旧的源码发布版本则是 md5；存档中的 Windows 构建没有校验和 |
 | （下载之后） | `PostInstall` | Linux 和 macOS：由 `lib/php_build.lua` 编译 PHP；Windows：注册表未记录运行库，或记录的运行库比 `php.exe` 所需的更旧时安装它，再写入 `php.ini` 并安装 Composer |
 | `vfox use php@8.4` | `PreUse` | 返回版本对应的已安装名字；版本系列取默认类型的构建，来自 `hooks/pre_use.lua` |
 | `vfox use php@8.4` | `EnvKeys` | 把 `PATH` 设为安装目录下的 `bin`；Windows 上设为安装目录本身 |
@@ -43,7 +43,8 @@ vfox 会加载 `metadata.lua`，在某个命令需要时调用对应的 hook，�
 
 ## 那些要花时间才能找到的约定
 
-- `PreInstall` 返回 `version`（它会成为安装的名字）和 `url`。在 Linux 和 macOS 上，它还返回 `sha256`，vfox 用它校验下载的文件。PHP 5.3 到 5.5 中最旧的发布版本是例外：php.net 为它们公布的是 md5 而没有 sha256，而且只有 `museum.php.net` 上有它们，所以 `lib/releases.lua` 为它们返回 `md5` 和 `museum.php.net` 的 URL。在 Linux 和 macOS 上，解析出的发布版本（含可能的 `-zts` 后缀）也会写入 `note`，供源码编译使用。Windows 的构建在这里既没有校验和，也没有源码编译用的 `note`。
+- `PreInstall` 返回 `version`（它会成为安装的名字）和 `url`。在 Linux 和 macOS 上，它还返回 `sha256`，vfox 用它校验下载的文件。PHP 5.3 到 5.5 中最旧的发布版本是例外：php.net 为它们公布的是 md5 而没有 sha256，而且只有 `museum.php.net` 上有它们，所以 `lib/releases.lua` 为它们返回 `md5` 和 `museum.php.net` 的 URL。在 Linux 和 macOS 上，解析出的发布版本（含可能的 `-zts` 后缀）也会写入 `note`，供源码编译使用。Windows 的构建没有源码编译用的 `note`。
+- 在 Windows 上，`PreInstall` 从 `https://windows.php.net/downloads/releases/sha256sum.txt` 读取所选构建的 `sha256`，并且只返回那 64 位数字，因为 vfox 直接比较它得到的字符串。这个文件只覆盖当前发布版本。存档没有这样的文件，所以存档中的构建没有校验和，vfox 会打印 `Checksum is not provided`。如果无法获取该文件，或者其中没有某个当前构建的那一行，安装会失败，而不是不经校验就继续。`Available` 不读取该文件，所以 `vfox search` 不会请求它。
 - `PostInstall` 读取 `ctx.sdkInfo['php']` 中的 `path`。在 Linux 和 macOS 上，它优先用非空字符串 `note` 获取源码的发布版本，缺少该字段或其为空时才用 `version`。`vfox install --as` 指定的副本名会成为副本的 `version`，所以 `note` 保留了源码的发布版本。`CompileInstallPHP` 接受 `x.y.z` 形式的发布版本，版本上的 `-zts` 表示线程安全构建（即 `php_build.install` 的 `zts` 参数），其他形式都会失败。
 - 未知版本会被按名字拒绝：`PHP version not found: <version>`。端到端套件会检查这条消息。
 - 某个平台没有任何构建时，`lib/releases.lua` 会报 `No PHP releases found for <os>/<arch>`，Windows on ARM 就是这样报错的。
@@ -62,7 +63,7 @@ go test -short -count=1 -v ./...                                # 全部单元�
 go test -short -count=1 -v -run 'TestLua/hooks_test.lua' ./lua  # 单个 Lua 文件
 ```
 
-`hooks_test.lua` 会替换 HTTP 客户端以及 JSON 和 HTML 模块，然后检查 hook 的返回值，包括带 NTS 构建的 Windows 发布列表、最旧源码发布版本的 museum 地址，以及 `PreUse` 在已安装名字中的选择。`windows_test.lua` 检查 Windows 上的安装：运行库（注册表查询及其记录的版本、构建 `php.exe` 的工具集、下载、安装器的签名核对、退出码以及 x86 的记录）、php.ini、Composer 安装器（即使文件像在 Windows 上那样转换换行符，它也必须按下载到的原始字节写入磁盘）及其 sha384 校验、带空格路径的引号，含有非 ASCII 字符、撇号、`%` 或 `^` 的安装路径，以及 PHP 无法使用的文件夹。`post_install_test.lua` 检查 Linux 和 macOS 的编译步骤：向构建要求什么，以及拒绝哪些版本。`pre_uninstall_test.lua` 检查删除 PHP 构建的步骤。`php_build_test.lua` 在假机器上检查构建（`lib/php_build.lua`）：各 PHP 版本的选项、macOS 的 formula 及选中的 OpenSSL、Linux 的构建依赖及提供它们的软件包、带空格安装路径的构建目录、构建的各个步骤和失败后的清理，以及 Composer。假机器回答检查机器的命令，并记录编译 PHP 的命令。`php_build_brew_test.lua` 在 Mac 上把选项与 Homebrew 对照，在其他系统上什么也不做。`detect_test.lua` 检查能找到机器上哪些 PHP 安装、如何为它们命名，以及哪些不纳入：共享的系统目录、shims、vfox 自己的安装，以及不回应 `php -v` 的 PHP。容器套件见 [E2E 测试](e2e.md)。
+`hooks_test.lua` 会替换 HTTP 客户端以及 JSON 和 HTML 模块，然后检查 hook 的返回值，包括带 NTS 构建的 Windows 发布列表、当前 Windows 构建的 sha256 以及没有它的各种情况、最旧源码发布版本的 museum 地址，以及 `PreUse` 在已安装名字中的选择。`windows_test.lua` 检查 Windows 上的安装：运行库（注册表查询及其记录的版本、构建 `php.exe` 的工具集、下载、安装器的签名核对、退出码以及 x86 的记录）、php.ini、Composer 安装器（即使文件像在 Windows 上那样转换换行符，它也必须按下载到的原始字节写入磁盘）及其 sha384 校验、带空格路径的引号，含有非 ASCII 字符、撇号、`%` 或 `^` 的安装路径，以及 PHP 无法使用的文件夹。`post_install_test.lua` 检查 Linux 和 macOS 的编译步骤：向构建要求什么，以及拒绝哪些版本。`pre_uninstall_test.lua` 检查删除 PHP 构建的步骤。`php_build_test.lua` 在假机器上检查构建（`lib/php_build.lua`）：各 PHP 版本的选项、macOS 的 formula 及选中的 OpenSSL、Linux 的构建依赖及提供它们的软件包、带空格安装路径的构建目录、构建的各个步骤和失败后的清理，以及 Composer。假机器回答检查机器的命令，并记录编译 PHP 的命令。`php_build_brew_test.lua` 在 Mac 上把选项与 Homebrew 对照，在其他系统上什么也不做。`detect_test.lua` 检查能找到机器上哪些 PHP 安装、如何为它们命名，以及哪些不纳入：共享的系统目录、shims、vfox 自己的安装，以及不回应 `php -v` 的 PHP。容器套件见 [E2E 测试](e2e.md)。
 
 ## 本地检查
 

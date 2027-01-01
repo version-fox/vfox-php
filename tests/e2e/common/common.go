@@ -87,6 +87,10 @@ var specPattern = regexp.MustCompile(`^(latest|[0-9]+(\.[0-9]+){0,2}|[0-9]+\.[0-
 // ansiPattern matches the colour and cursor sequences vfox prints.
 var ansiPattern = regexp.MustCompile(`\x1b\[[0-9;?]*[ -/]*[@-~]`)
 
+// verifiedPattern matches the line vfox prints before it compares a download with a sha256. Without
+// a checksum vfox prints the same words with nothing after them.
+var verifiedPattern = regexp.MustCompile(`Verifying checksum ([0-9a-fA-F]{64})\.\.\.`)
+
 // Combo is one PHP version, installed and checked by one container.
 type Combo struct {
 	// Spec is the version handed to vfox: latest, 8.3, 8.3.12 or 8.3.12-zts.
@@ -205,6 +209,16 @@ func VersionPattern(spec string) (*regexp.Regexp, error) {
 // StripANSI removes the colour and cursor sequences from vfox's output.
 func StripANSI(s string) string {
 	return ansiPattern.ReplaceAllString(s, "")
+}
+
+// VerifiedSHA256 returns the sha256 that the output of an install says vfox compared the
+// download with, or an empty string when it names none.
+func VerifiedSHA256(out string) string {
+	m := verifiedPattern.FindStringSubmatch(StripANSI(out))
+	if m == nil {
+		return ""
+	}
+	return m[1]
 }
 
 // MissingModules returns the modules of want that the listing of `php -m` does

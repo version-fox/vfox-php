@@ -12,10 +12,12 @@
 -- See the License for the specific language governing permissions and
 -- limitations under the License.
 
+local releases = require("releases")
 local util = require("util")
 
 local function for_install(release, version)
     if RUNTIME.osType == "windows" then
+        release.sha256 = releases.windows_sha256(release.url)
         return release
     end
     local build = {}

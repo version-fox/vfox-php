@@ -142,6 +142,22 @@ func TestStripANSI(t *testing.T) {
 	}
 }
 
+func TestVerifiedSHA256(t *testing.T) {
+	digest := strings.Repeat("0123456789abcdef", 4)
+	for _, tc := range []struct{ name, out, want string }{
+		{"digest", "Verifying checksum " + digest + "...\n", digest},
+		{"coloured", "\x1b[32mVerifying checksum " + digest + "...\x1b[0m\n", digest},
+		{"no checksum", "Verifying checksum ...\nWARNING: Checksum is not provided, skip verify...\n", ""},
+		{"md5", "Verifying checksum " + digest[:32] + "...\n", ""},
+		{"whole line of sha256sum.txt", "Verifying checksum " + digest + " *php.zip...\n", ""},
+		{"not verified", "Unpacking php.zip...\n", ""},
+	} {
+		if got := VerifiedSHA256(tc.out); got != tc.want {
+			t.Errorf("%s: VerifiedSHA256 = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestListsVersion(t *testing.T) {
 	if !ListsVersion("php@8.5.0 (installed)", "8.5.0") {
 		t.Error("php@8.5.0 not matched")

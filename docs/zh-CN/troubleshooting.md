@@ -23,7 +23,11 @@ PHP 没有为这个架构发布构建。在 Windows on ARM 上没有可以安装
 
 ## `Failed to fetch PHP releases from <address>: ...`
 
-插件无法读取发布列表。地址就是它尝试访问的那个。用浏览器或 `curl` 打开它，确认能否访问。在代理后面时，请像配置其他下载一样配置 vfox 的代理。如果地址可以访问，再试一次：请求偶尔失败一次，第二次往往就成功了。
+插件无法读取发布列表；如果地址以 `sha256sum.txt` 结尾，则是无法读取 Windows 构建的校验和。地址就是它尝试访问的那个。用浏览器或 `curl` 打开它，确认能否访问。在代理后面时，请像配置其他下载一样配置 vfox 的代理。如果地址可以访问，再试一次：请求偶尔失败一次，第二次往往就成功了。
+
+## `No sha256 for <file> in <address>`
+
+在 Windows 上，windows.php.net 把这个构建列为当前发布版本，但它的 `sha256sum.txt` 中没有对应的一行，所以插件不会不经校验就安装它。请稍后再试，或从 `vfox search php` 中选择另一个版本安装。
 
 ## `The Composer installer does not match the sha384 that Composer publishes`
 
