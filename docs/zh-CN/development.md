@@ -12,7 +12,7 @@ hooks/post_install.lua  下载之后：Linux 和 macOS 上编译 PHP；Windows �
 hooks/env_keys.lua      选中 PHP 的 PATH
 hooks/pre_use.lua       vfox use：版本对应的已安装 PHP；版本系列取默认类型的构建
 hooks/detect.lua        vfox link --detect php：找出机器上已有的 PHP 安装
-hooks/pre_uninstall.lua vfox uninstall：删除含空格安装路径背后的构建目录
+hooks/pre_uninstall.lua vfox uninstall：删除含空格或撇号的安装路径背后的构建目录
 lib/detect_php.lua      在哪里查找 PHP 安装，以及如何为它们命名
 lib/releases.lua        发布列表及其 URL：Linux 和 macOS 来自 php.net，Windows 来自 windows.php.net
 lib/constants.lua       没有任何代码加载的 URL 常量
@@ -39,7 +39,7 @@ vfox 会加载 `metadata.lua`，在某个命令需要时调用对应的 hook，�
 | `vfox use php@8.4` | `EnvKeys` | 把 `PATH` 设为安装目录下的 `bin`；Windows 上设为安装目录本身 |
 | `vfox info php` | 无 | vfox 打印 `metadata.lua` 中的提示信息，其中有指向 README 的链接 |
 | `vfox link --detect php` | `Detect` | 列出机器上已有的 PHP 安装，来自 `lib/detect_php.lua`；链接它不会移动安装 |
-| `vfox uninstall php@8.4` | `PreUninstall` | Linux 和 macOS：删除含空格的安装路径所链接的构建目录，由 `lib/php_build.lua` 完成；Windows：什么也不做 |
+| `vfox uninstall php@8.4` | `PreUninstall` | Linux 和 macOS：删除含空格或撇号的安装路径所链接的构建目录，由 `lib/php_build.lua` 完成；Windows：什么也不做 |
 
 ## 那些要花时间才能找到的约定
 
