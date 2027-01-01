@@ -43,6 +43,10 @@ vfox install php@8.4.5-zts  # 仅 Linux 和 macOS：8.4.5 的 ZTS（线程安全
 - **Linux 和 macOS** 编译源码发布包。CI 运行的架构：Linux amd64 和 arm64。
 - **Windows** 下载 x64 和 x86 的预编译版本。PHP 没有提供 Windows ARM64 版本，所以 Windows on ARM 上没有可以安装的版本。
 
+## 原生指纹（未发布）
+
+`vfox doctor` 会报告自带的 Composer 签名或 PHP 头文件版本发生变化。缺少 Composer 或 `include/php/main/php_version.h` 时不记录对应事实。
+
 ## 文档
 
 **使用插件**

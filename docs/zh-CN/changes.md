@@ -6,6 +6,7 @@
 
 ## 未发布
 
+- `composer self-update` 改变自带的 Composer 签名，或 PHP 头文件版本变化后，`vfox doctor` 现在会报告 `sdk.drift`（[#61](https://github.com/version-fox/vfox-php/issues/61)）。
 - 在 Linux 和 macOS 上，`vfox install php@8.4 --as web` 会编译插件选定的发布版本，并以指定的副本名安装。
 - 在 Linux 和 macOS 上，对于 mise 安装的版本，`vfox link --detect php` 现在链接该版本自己的文件夹，例如 `installs/php/8.3.26`。此前它链接的是 mise 的 `installs/php/8`，而 mise 会让它指向最新的 8.x，所以已链接的版本背后的 PHP 会改变（[#64](https://github.com/version-fox/vfox-php/issues/64)）。
 
