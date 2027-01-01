@@ -37,6 +37,8 @@ An install path may hold a space, such as a `VFOX_HOME` under `/home/John Doe`. 
 
 From PHP 7.4, JPEG and PNG support come from the system libgd (`libgd-dev`), because the build uses `--with-external-gd`. The E2E suite checks that gd reports JPEG support.
 
+Before PHP 7.4, the build uses the gd that PHP ships. It has PNG support, and JPEG support when `libjpeg-dev` is installed. Without that package, the build prints `jpeg not found, not including in installation` and carries on. FreeType (`imagettftext`) is not built in for these versions: their configure looks for it with `freetype-config`, which current distributions no longer provide.
+
 gmp and sodium are optional. The plugin enables each one when its library and its header are installed, and checks both: the library with `ldconfig`, the header with the compiler. Without them, the build prints `gmp not found, not including in installation` (or the sodium line) and carries on. The `libgmp-dev` and `libsodium-dev` packages in the list above provide them. PHP before 7.2 has no sodium extension, so the plugin does not look for it there.
 
 ## macOS

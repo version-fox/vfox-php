@@ -256,6 +256,15 @@ local function linux_platform_options(version)
             php_build.notice("sodium not found, not including in installation")
         end
     end
+    -- Before PHP 7.4, the build uses the gd that PHP ships, and its configure leaves JPEG out
+    -- without a word unless the option names a directory. From 7.4, the system libgd has it.
+    if php_build.before(version, 7, 4) then
+        if probe.library("libjpeg.so", "jpeglib.h") then
+            table.insert(options, "--with-jpeg-dir=/usr")
+        else
+            php_build.notice("jpeg not found, not including in installation")
+        end
+    end
     return options
 end
 

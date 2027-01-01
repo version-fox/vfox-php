@@ -35,7 +35,7 @@ local function set_of(list)
 end
 
 -- A Debian-like Linux with every build dependency: the tools, the pkg-config modules, the
--- headers, and the gmp and sodium libraries.
+-- headers, and the gmp, sodium and jpeg libraries.
 local function fresh(overrides)
     local defaults = {
         tools = set_of({ "cc", "make", "autoconf", "pkg-config" }),
@@ -53,8 +53,9 @@ local function fresh(overrides)
             "sqlite3",
             "libxslt",
         }),
-        headers = set_of({ "openssl/ssl.h", "readline/readline.h", "libintl.h", "gmp.h", "sodium.h" }),
-        libraries = "libgmp.so.10 => /lib/libgmp.so.10\nlibsodium.so.23 => /lib/libsodium.so.23\n",
+        headers = set_of({ "openssl/ssl.h", "readline/readline.h", "libintl.h", "gmp.h", "sodium.h", "jpeglib.h" }),
+        libraries = "libgmp.so.10 => /lib/libgmp.so.10\nlibsodium.so.23 => /lib/libsodium.so.23\n"
+            .. "libjpeg.so.8 => /lib/libjpeg.so.8\n",
         formulae = {},
         brew = false,
         env = { HOME = "/home/user", PATH = "/usr/bin:/bin" },
@@ -274,6 +275,7 @@ local LINUX_GATED = {
     "--enable-wddx",
     "--enable-zip",
     "--with-gd",
+    "--with-jpeg-dir=/usr",
     "--enable-gd",
     "--with-external-gd",
     "--with-zip",
@@ -287,6 +289,7 @@ local LINUX_GATED = {
 local LINUX_EXPECTED = {
     ["5.3.29"] = {
         "--with-gd",
+        "--with-jpeg-dir=/usr",
         "--enable-wddx",
         "--enable-zip",
         "--with-xmlrpc",
@@ -298,6 +301,7 @@ local LINUX_EXPECTED = {
     ["5.6.40"] = {
         "--enable-mbregex",
         "--with-gd",
+        "--with-jpeg-dir=/usr",
         "--enable-wddx",
         "--enable-zip",
         "--with-xmlrpc",
@@ -309,6 +313,7 @@ local LINUX_EXPECTED = {
     ["7.1.33"] = {
         "--enable-mbregex",
         "--with-gd",
+        "--with-jpeg-dir=/usr",
         "--enable-wddx",
         "--enable-zip",
         "--with-xmlrpc",
@@ -319,6 +324,7 @@ local LINUX_EXPECTED = {
     ["7.2.34"] = {
         "--enable-mbregex",
         "--with-gd",
+        "--with-jpeg-dir=/usr",
         "--enable-wddx",
         "--enable-zip",
         "--with-xmlrpc",
@@ -638,7 +644,13 @@ assert(not set["--with-sodium"] and mentions(H.notices, "sodium not found"), tab
 fresh({ libraries = "", headers = set_of({}) })
 set, _ = configure_of("7.1.33")
 assert(not mentions(H.notices, "sodium"), "sodium is not reported for a PHP that does not take it")
-print("missing gmp and sodium are reported and left out")
+fresh({ libraries = "libjpeg.so.8 => /lib/libjpeg.so.8\n", headers = set_of({}) })
+set = configure_of("7.3.33")
+assert(not set["--with-jpeg-dir=/usr"] and mentions(H.notices, "jpeg not found"), table.concat(H.notices, "|"))
+fresh({ libraries = "", headers = set_of({}) })
+configure_of("7.4.33")
+assert(not mentions(H.notices, "jpeg"), "jpeg is not reported for a PHP that takes it from libgd")
+print("missing gmp, sodium and jpeg are reported and left out")
 
 -- 8. The Linux build dependencies: what is missing, and the packages that provide them.
 fresh()
