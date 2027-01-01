@@ -97,6 +97,20 @@ The downloaded file is not signed by Microsoft, so the plugin did not run it. A 
 
 The runtime is recorded, or was just installed, but `php.exe` still does not start. Restart Windows and install PHP again. If it still fails, install the latest Redistributable from [Microsoft](https://aka.ms/vc14/vc_redist.x64.exe) (`vc_redist.x86.exe` for x86 PHP), or repair it from Apps & Features (the x64 or x86 entry), then install PHP again.
 
+### `PHP cannot load its php.ini and extensions from <path>`
+
+The path of the install folder probably has a letter that the system code page of Windows does not have, such as `张伟` on an English Windows. PHP does not find the `php.ini` in such a folder. Give vfox a folder for its SDKs whose path has only ASCII letters, and install PHP again:
+
+```shell
+vfox config storage.sdkPath "C:\vfox-sdks"
+```
+
+With mise, set `MISE_DATA_DIR` to such a folder instead.
+
+### `PHP does not start from <path>`
+
+The path of the install folder holds a `;`, or the name of a variable between two `%`, such as `%TEMP%`. `php.exe` does not find its own DLL in a folder with a `;`, and `cmd.exe` replaces the variable. Give vfox a folder without them, as above, and install PHP again.
+
 ### `The code execution cannot proceed because VCRUNTIME140.dll was not found`
 
 Windows shows this when you start `php.exe` yourself and the Visual C++ Redistributable is missing for that PHP. Install the x64 build from [Microsoft](https://aka.ms/vc14/vc_redist.x64.exe), or `vc_redist.x86.exe` for x86 PHP, and run PHP again. The plugin installs the Redistributable during `vfox install`.

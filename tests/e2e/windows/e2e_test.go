@@ -90,6 +90,12 @@ func TestE2E(t *testing.T) {
 		defer func() { <-sem }()
 		runOlderRuntime(ctx, t, image)
 	})
+	t.Run("folder_names", func(t *testing.T) {
+		t.Parallel()
+		sem <- struct{}{}
+		defer func() { <-sem }()
+		runFolderNames(ctx, t, image)
+	})
 	for _, r := range []miseRun{
 		{name: "mise_no_runtime", dir: `C:\mise-plain`},
 		{name: "mise_older_runtime", dir: `C:\mise with space`, older: true},
@@ -213,6 +219,29 @@ func runOlderRuntime(ctx context.Context, t *testing.T, image string) {
 	version := checkUse(s, "latest")
 	checkRuntime(s, version)
 	t.Logf("php@latest: all checks passed on the older runtime (%s)", strings.TrimSpace(version))
+}
+
+// runFolderNames installs the latest PHP in folders that a Windows user name can lead to, one
+// after the other: with a letter that is not ASCII, with an apostrophe, with a percent sign and
+// with a caret. The container has no Visual C++ runtime, so the first install runs the installer of
+// the runtime from such a folder too. The console of these steps has the code page 65001, UTF-8,
+// which is the only one that a container accepts without a terminal. The system code page of the
+// image is 1252, which has the letters of José and not those of 张伟. PHP cannot use the last
+// folder, and the install has to say so.
+func runFolderNames(ctx context.Context, t *testing.T, image string) {
+	t.Helper()
+
+	s, cancel := startSession(ctx, t, image, "folder names", "folder-names")
+	defer cancel()
+
+	for i, home := range []string{`C:\José`, `C:\O'Brien`, `C:\a%b`, `C:\a^b`} {
+		t.Logf("=== php@latest in %s ===", home)
+		install := checkFolderInstall(s, home)
+		if i == 0 {
+			checkRedistInstalled(s, install)
+		}
+	}
+	checkFolderRefused(s, `C:\张伟`)
 }
 
 // miseRun is one run with mise: the folder that mise keeps its files in, and whether the machine

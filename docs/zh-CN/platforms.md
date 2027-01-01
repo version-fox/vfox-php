@@ -61,11 +61,13 @@ Windows 不需要编译器。这些构建会加载 Microsoft Visual C++ v14 Redi
 
 - 注册表中没有记录 Redistributable，或记录的版本比构建 `php.exe` 的 Visual C++ 工具集更旧时，就安装它。PHP 8.6 由 Visual Studio 2026 构建，需要 14.51 或更新的运行库，Visual Studio 2022 的运行库（14.44）对它来说太旧。插件从 [Microsoft](https://aka.ms/vc14/vc_redist.x64.exe) 下载最新的 x64 版（x86 版 PHP 则下载 `vc_redist.x86.exe`），核对它确由 Microsoft 签名，然后静默运行。安装程序需要管理员权限，所以 Windows 会先询问是否允许。如果下载或安装失败，安装停止，并给出可以自行安装该构建的链接；
 - 运行一次 `php.exe`。如果它无法启动，安装在此停止，并说明如何修复 Redistributable，在此之前不会写入 `php.ini`，也不会下载 Composer；
-- 在 `php.exe` 旁边写入 `php.ini`，内容来自 `php.ini-development`。它把 `extension_dir` 设为绝对路径的 `ext` 目录，并启用 `openssl`，让 Composer 能通过 HTTPS 下载包；
+- 在 `php.exe` 旁边写入 `php.ini`，内容来自 `php.ini-development`。它把 `extension_dir` 设为绝对路径的 `ext` 目录（安装路径含有非 ASCII 字符时设为 `ext`），并启用 `openssl`，让 Composer 能通过 HTTPS 下载包；
 - 从 getcomposer.org 下载 Composer 的安装器，并与 Composer 公布的 sha384 核对。两者不一致时，安装停止，Composer 不会被安装。核对由 PHP 完成，此时 PHP 已经就位；
 - 用 `php.exe` 运行安装器，并在旁边写入 `composer.bat`。
 
 安装路径可能含有空格，Windows 的用户目录常常如此。插件会给路径加引号；CI 就安装到 `C:\vfox home`。
+
+路径也可以含有非 ASCII 字符、撇号、`%` 和 `^`，例如 `C:\Users\José` 和 `C:\Users\O'Brien`。这些字符必须在 Windows 的系统代码页中：在英文版 Windows 上，`C:\Users\José` 可用，`C:\Users\张伟` 不可用，因为 PHP 找不到该文件夹中的 `php.ini`。此时安装会停止并指出该文件夹，见[问题排查](troubleshooting.md#php-cannot-load-its-phpini-and-extensions-from-path)。路径中不能含有 `;`，也不能含有两个 `%` 之间的变量名（例如 `%TEMP%`）：此时安装也会[指出该文件夹](troubleshooting.md#php-does-not-start-from-path)。
 
 如果你自己启动 `php.exe` 时 Windows 提示找不到 `VCRUNTIME140.dll`，说明该 PHP 缺少这个运行库。请安装上面所说的构建，然后再次运行 `php.exe`。
 

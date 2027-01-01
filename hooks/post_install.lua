@@ -146,27 +146,53 @@ local function toolset_minor(exe)
     return minor
 end
 
--- Runs a batch file of dir, and returns its exit status. The command starts with call, not
--- with a quote. cmd.exe takes off the first and the last quote of a /c command line that
+-- Runs a batch file of dir, and returns its exit status. The command starts with @, not with a
+-- quote. cmd.exe takes off the first and the last quote of a /c command line that
 -- starts with one, and vfox and mise hand the line over differently: vfox runs cmd /d /c line,
 -- and mise runs cmd /s /c "line". A line that starts with a quoted path, which holds a space,
--- is read as intended by one of them only. A line that starts with call is run as it is written
--- by both.
+-- is read as intended by one of them only. A line that starts with @ is run as it is written by
+-- both. call would do the same, but it doubles every ^ of the path.
+-- The install path is not written into the batch files. cmd.exe reads a batch file in the code page
+-- of the console, which garbles every letter that is not ASCII, and it expands a % in it. The batch
+-- files name the files next to them with %~dp0, their own folder, which comes from the command line.
 local function run_batch(dir, name)
-    return os.execute('call "' .. dir .. "\\" .. name .. '"')
+    return os.execute('@"' .. dir .. "\\" .. name .. '"')
+end
+
+-- Stops with a message about the folder when the path holds something that keeps php.exe from
+-- starting: php.exe does not find its own DLL in a folder with a ; and cmd.exe replaces %NAME% in
+-- the command line. It is called after a failure, so a %NAME% that is no variable does no harm.
+local function blame_folder(path)
+    if path:find(";", 1, true) or path:find("%%[^%%]+%%") then
+        error(
+            "PHP does not start from "
+                .. path
+                .. ", probably because the path holds a ; or the name of a variable between two %. Use a folder without them, which vfox config storage.sdkPath <folder> sets (MISE_DATA_DIR in mise), and install PHP again. Composer was not installed."
+        )
+    end
+end
+
+-- Runs php.exe with arguments, from a batch file with this name, and returns true when it exits 0.
+local function run_php(path, name, arguments)
+    local bat = path .. "\\" .. name
+    local _, err = util.write_file(bat, '"%~dp0php.exe" ' .. arguments)
+    if err ~= nil then
+        error(err)
+    end
+    local status = run_batch(path, name)
+    os.remove(bat)
+    return status == 0
 end
 
 -- Returns true when php.exe starts. It needs the runtime, so it runs after the runtime
 -- is known to be installed, or after it was installed.
 local function php_starts(path)
-    local startBat = path .. "\\php_start.bat"
-    local _, err = util.write_file(startBat, '"' .. path .. '\\php.exe" -n -r "exit(0);"')
-    if err ~= nil then
-        error(err)
-    end
-    local started = run_batch(path, "php_start.bat")
-    os.remove(startBat)
-    return started == 0
+    return run_php(path, "php_start.bat", '-n -r "exit(0);"')
+end
+
+-- Returns true when php.exe loads openssl, which php.ini enables and Composer needs.
+local function php_loads_openssl(path)
+    return run_php(path, "php_openssl.bat", "-r \"exit(extension_loaded('openssl') ? 0 : 1);\"")
 end
 
 -- Installs the runtime silently, run by a batch file. Exit 100: the installer is not
@@ -229,12 +255,9 @@ local function install_vc_redist(path, arch, outdated)
     -- gives Windows PowerShell its own module path, and runs it by its full path. Then
     -- it writes the helper's exit status to a file, which is how Lua learns the status.
     local statusFile = path .. "\\install_vc_redist.exit"
-    local runCommand = string.format(
-        '@set "PSModulePath=%%SystemRoot%%\\System32\\WindowsPowerShell\\v1.0\\Modules"\n"%%SystemRoot%%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%s" -Installer "%s"\n@echo %%errorlevel%% > "%s"',
-        script,
-        installer,
-        statusFile
-    )
+    local runCommand = '@set "PSModulePath=%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\Modules"\n"%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%~dp0install_vc_redist.ps1" -Installer "%~dp0vc_redist.'
+        .. arch
+        .. '.exe"\n@echo %errorlevel% > "%~dp0install_vc_redist.exit"'
     _, err = util.write_file(runBat, runCommand)
     if err ~= nil then
         os.remove(installer)
@@ -253,6 +276,7 @@ local function install_vc_redist(path, arch, outdated)
     local digits = status:match("%-?%d+")
     local code = digits and tonumber(digits)
     if code == nil then
+        blame_folder(path)
         error("The Visual C++ Redistributable installer did not report how it ended. " .. manual)
     end
     if code == 100 then
@@ -289,6 +313,7 @@ function InstallComposerForWin(path)
         install_vc_redist(path, arch, outdated)
     end
     if not php_starts(path) then
+        blame_folder(path)
         error(
             string.format(
                 "php.exe does not start. The PHP builds need the Microsoft Visual C++ v14 Redistributable (2015-2026): restart Windows and install PHP again. If it still fails, install the latest Redistributable from %s, or repair the Redistributable from Apps & Features. Composer was not installed.",
@@ -305,7 +330,12 @@ function InstallComposerForWin(path)
     -- step below invokes php.exe from the user's shell CWD, so a relative
     -- "./ext" path resolves to the wrong directory and fails to load
     -- openssl, breaking the HTTPS download Composer needs.
-    local ext_dir = (path .. "\\ext"):gsub("\\", "/")
+    -- PHP hands the value to the ANSI API of Windows, so an absolute path in UTF-8 works only when it
+    -- is ASCII. Any other path gets "ext", with no "./": Windows then looks next to php.exe. That is
+    -- not done for every path, because a PHP that another program loads, such as the Apache module,
+    -- would have its extensions looked for next to that program.
+    local ascii = not path:find("[^ -~]")
+    local ext_dir = ascii and (path .. "\\ext"):gsub("\\", "/") or "ext"
     content = content:gsub(';%s*extension_dir = "ext"', function()
         return 'extension_dir = "' .. ext_dir .. '"'
     end)
@@ -314,6 +344,15 @@ function InstallComposerForWin(path)
     _, err = util.write_file(path .. "\\php.ini", content)
     if err ~= nil then
         error(err)
+    end
+    -- PHP learns its own folder from the ANSI API as well. When the system code page lacks a letter
+    -- of the path, PHP does not find the php.ini next to it, and Composer's installer would fail.
+    if not ascii and not php_loads_openssl(path) then
+        error(
+            "PHP cannot load its php.ini and extensions from "
+                .. path
+                .. ", probably because the path holds a letter that the system code page of Windows does not have. Use a folder with ASCII letters only, which vfox config storage.sdkPath <folder> sets (MISE_DATA_DIR in mise), and install PHP again. Composer was not installed."
+        )
     end
 
     local installer = fetch_or_fail("https://getcomposer.org/installer")
@@ -328,15 +367,16 @@ function InstallComposerForWin(path)
     end
 
     -- Paths that hold spaces must be quoted in the batch files.
-    local phpPath = '"' .. path .. '\\php.exe"'
-    local setupPath = '"' .. setup .. '"'
-    local installPath = '"' .. path .. '"'
+    local phpPath = '"%~dp0php.exe"'
+    local setupPath = '"%~dp0composer-setup.php"'
+    local installPath = '"%~dp0."'
 
-    -- PHP computes the hash, so no crypto library is needed in Lua.
+    -- PHP computes the hash, so no crypto library is needed in Lua. It gets the path as an argument:
+    -- inside the code, an apostrophe in the path would end the string.
     local verifyBat = path .. "\\composer_verify.bat"
     _, err = util.write_file(
         verifyBat,
-        phpPath .. " -r \"if (hash_file('sha384', '" .. setup .. "') === '" .. expected .. "') { exit(0); } exit(1);\""
+        phpPath .. " -r \"exit(hash_file('sha384', $argv[1]) === '" .. expected .. "' ? 0 : 1);\" " .. setupPath
     )
     if err ~= nil then
         error(err)

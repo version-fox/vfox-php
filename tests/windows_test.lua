@@ -50,6 +50,8 @@ local function reset(overrides)
     S.verify_exit = 0
     S.start_exit = 0
     S.start_after_redist = 0
+    -- What the check answers that php.exe loads openssl with the php.ini next to it.
+    S.openssl_exit = 0
     S.redist_exit = 0
     S.redist_ran = false
     S.redist_resp = { status_code = 200, body = "MZ\r\n\0" }
@@ -176,6 +178,9 @@ os.execute = function(command)
         end
         return S.start_exit
     end
+    if command:find("php_openssl.bat", 1, true) then
+        return S.openssl_exit
+    end
     if command:find("install_vc_redist.bat", 1, true) then
         S.redist_ran = true
         -- The batch file writes the helper's exit status to the status file. Like vfox's
@@ -244,15 +249,16 @@ assert(S.files[path .. "\\composer-setup.php"] == nil, "the Composer installer m
 -- The signature is trimmed, and PHP compares it with the installer's sha384.
 local verify = assert(S.files[path .. "\\composer_verify.bat"])
 assert(verify:find("=== 'ABCDEF'", 1, true), verify)
-assert(verify:find(path .. "\\composer-setup.php", 1, true), verify)
--- Every batch file is called by its quoted path, so a path with spaces stays one argument for
--- cmd.exe. The command starts with call, not with a quote: cmd.exe takes off the first and the
+assert(verify:find("hash_file('sha384', $argv[1])", 1, true), verify)
+assert(verify:sub(-#' "%~dp0composer-setup.php"') == ' "%~dp0composer-setup.php"', verify)
+-- Every batch file is started by its quoted path, so a path with spaces stays one argument for
+-- cmd.exe. The command starts with @, not with a quote: cmd.exe takes off the first and the
 -- last quote of a command line that starts with one, and vfox and mise hand the line over
 -- differently, so a line that starts with a quoted path breaks in one of them.
 assert(#S.commands == 3, #S.commands)
-assert(S.commands[1] == 'call "' .. path .. '\\php_start.bat"', S.commands[1])
-assert(S.commands[2] == 'call "' .. path .. '\\composer_verify.bat"', S.commands[2])
-assert(S.commands[3] == 'call "' .. path .. '\\composer_install.bat"', S.commands[3])
+assert(S.commands[1] == '@"' .. path .. '\\php_start.bat"', S.commands[1])
+assert(S.commands[2] == '@"' .. path .. '\\composer_verify.bat"', S.commands[2])
+assert(S.commands[3] == '@"' .. path .. '\\composer_install.bat"', S.commands[3])
 for _, command in ipairs(S.commands) do
     assert(
         command:sub(1, 1) ~= '"',
@@ -260,10 +266,69 @@ for _, command in ipairs(S.commands) do
     )
 end
 local start = assert(S.files[path .. "\\php_start.bat"])
-assert(start:find('"' .. path .. '\\php.exe" -n -r "exit(0);"', 1, true), start)
+assert(start == '"%~dp0php.exe" -n -r "exit(0);"', start)
 local install = assert(S.files[path .. "\\composer_install.bat"])
-assert(install:find('--install-dir="C:\\SDKs\\100% PHP"', 1, true), install)
+assert(install == '"%~dp0php.exe" "%~dp0composer-setup.php" --install-dir="%~dp0."', install)
 print("Windows PHP extension path substitution and composer install passed")
+
+-- No batch file holds the install path, whatever the path is: cmd.exe reads a batch file in the code
+-- page of the console and expands a % in it, and an apostrophe ends a string of the PHP code in it.
+-- The runtime is not recorded here, so that every batch file is written.
+for _, folder in ipairs({ "José", "张伟", "O'Brien", "a%b", "a^b" }) do
+    local dir = "C:\\Users\\" .. folder .. "\\php"
+    reset({ registered = false })
+    post_install(dir)
+    local batch_files = 0
+    for name, text in pairs(S.files) do
+        if name:find("%.bat$") then
+            batch_files = batch_files + 1
+            assert(not text:find(folder, 1, true), name .. " holds the install path: " .. text)
+        end
+    end
+    -- PHP loads a DLL by an absolute path only when the path is ASCII. Any other path gets "ext", and
+    -- there the install checks that PHP finds its php.ini and openssl.
+    local is_ascii = folder ~= "José" and folder ~= "张伟"
+    local value = is_ascii and "C:/Users/" .. folder .. "/php/ext" or "ext"
+    local text = S.files[dir .. "\\php.ini"]
+    assert(text:find('extension_dir = "' .. value .. '"\n', 1, true), text)
+    assert(contains(S.commands, '@"' .. dir .. '\\php_openssl.bat"') == not is_ascii, "the check of openssl")
+    assert(batch_files == (is_ascii and 5 or 6), batch_files)
+end
+print("Windows keeps the install path out of the batch files")
+
+-- PHP does not find its php.ini in a folder with a letter that the system code page does not have.
+-- The install blames the folder, not the runtime or the download, and does not fetch Composer.
+reset({ openssl_exit = 1 })
+local folder_message = error_of(function()
+    post_install("C:\\Users\\张伟\\php")
+end)
+assert(
+    folder_message:find("PHP cannot load its php.ini and extensions from C:\\Users\\张伟\\php,", 1, true),
+    folder_message
+)
+assert(folder_message:find("vfox config storage.sdkPath", 1, true), folder_message)
+assert(not folder_message:find("Redistributable", 1, true), folder_message)
+assert(#S.urls == 0, "Composer is not downloaded for a folder that PHP cannot use")
+print("Windows names the folder when PHP cannot load its php.ini from it")
+
+-- php.exe does not start from a folder with a ; in its path, and cmd.exe replaces %NAME%. The install
+-- blames the folder, whether php.exe did not start or the batch file of the runtime did not run.
+for _, folder in ipairs({ "a;b", "a%TEMP%b" }) do
+    for _, state in ipairs({ { start_exit = 1 }, { registered = false, redist_status_file = false } }) do
+        reset(state)
+        folder_message = error_of(function()
+            post_install("C:\\Users\\" .. folder .. "\\php")
+        end)
+        assert(
+            folder_message:find("PHP does not start from C:\\Users\\" .. folder .. "\\php,", 1, true),
+            folder_message
+        )
+        assert(folder_message:find("vfox config storage.sdkPath", 1, true), folder_message)
+        assert(not folder_message:find("Redistributable", 1, true), folder_message)
+        assert(S.files["C:\\Users\\" .. folder .. "\\php\\php.ini"] == nil, "nothing may be written")
+    end
+end
+print("Windows names the folder when php.exe does not start from it")
 
 -- An installer that does not match the published sha384 is never installed.
 reset({ verify_exit = 1 })
@@ -297,9 +362,9 @@ assert(helper:find("Get-AuthenticodeSignature", 1, true), helper)
 assert(helper:find("O=Microsoft Corporation", 1, true), helper)
 assert(helper:find("trap { exit 102 }", 1, true), helper)
 local run = assert(S.files[path .. "\\install_vc_redist.bat"])
-assert(run:find('-File "' .. path .. '\\install_vc_redist.ps1" -Installer "' .. installer .. '"', 1, true), run)
+assert(run:find('-File "%~dp0install_vc_redist.ps1" -Installer "%~dp0vc_redist.x64.exe"', 1, true), run)
 -- The batch file then writes the helper's exit status, which Lua reads back.
-assert(run:find('@echo %errorlevel% > "' .. path .. '\\install_vc_redist.exit"', 1, true), run)
+assert(run:find('@echo %errorlevel% > "%~dp0install_vc_redist.exit"', 1, true), run)
 -- PowerShell 7 puts its modules on PSModulePath, so the batch file gives Windows PowerShell
 -- its own module path, and runs it by its full path.
 assert(run:find('@set "PSModulePath=%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\Modules"', 1, true), run)
