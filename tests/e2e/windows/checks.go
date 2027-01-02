@@ -275,6 +275,24 @@ func checkNTS(s *session, version string) {
 	}
 }
 
+// versionFileDir is a project whose only version file is a .php-version.
+const versionFileDir = `C:\work-php-version`
+
+// checkVersionFile checks that a .php-version selects the installed TS build, for the
+// full version and for its line. The file is UTF-16 with a byte order mark, which is
+// what `>` writes in Windows PowerShell 5.1.
+func checkVersionFile(s *session, version string) {
+	s.t.Helper()
+	line := version[:strings.LastIndex(version, ".")]
+	for _, request := range []string{version, line} {
+		s.ok(fmt.Sprintf(`New-Item -ItemType Directory -Force -Path '%[1]s' | Out-Null; Set-Content -Encoding Unicode -Path '%[1]s\.php-version' -Value '%[2]s'`, versionFileDir, request))
+		got := strings.TrimSpace(s.ok(selectIn(versionFileDir) + "php -r 'echo PHP_VERSION, (int) PHP_ZTS;'"))
+		if got != version+"1" {
+			s.t.Fatalf("a .php-version with %s gave version and PHP_ZTS %q, want %s", request, got, version+"1")
+		}
+	}
+}
+
 // checkMiseDetectedLink exercises detection with a real NTS build in a mise
 // release folder and a moving junction, without downloading a second PHP.
 func checkMiseDetectedLink(s *session, version string) {

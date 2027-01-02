@@ -13,6 +13,7 @@
 - Windows：安装文件夹的路径含有非 ASCII 字符、撇号、`%` 或 `^` 时，例如 `C:\Users\José` 和 `C:\Users\O'Brien`，现在可以安装 PHP。此前安装会失败，错误信息却归咎于 Visual C++ Redistributable 或 Composer 的下载。如果路径含有 Windows 系统代码页中没有的字符，PHP 找不到它的 `php.ini`；如果路径含有 `;` 或 `%TEMP%` 这样的变量名，PHP 无法启动。现在安装会在这些情况下指出该文件夹（[#47](https://github.com/version-fox/vfox-php/issues/47)）。
 - 在 Linux 和 macOS 上，安装路径含有撇号时（例如 `/home/O'Brien` 下的 `VFOX_HOME`）也能构建 PHP。此前 `./configure` 会因 `config.status` 中的语法错误而停止。现在这样的路径与含空格的路径处理方式相同：PHP 在另一个目录里构建，安装路径链接到该目录（[#53](https://github.com/version-fox/vfox-php/issues/53)）。
 - Linux：PHP 7.4 之前的版本构建出的 gd 现在支持 JPEG。JPEG 头文件随构建本来就需要的 `libgd-dev` 一起安装。自 0.3.3 起，这些版本缺少 `imagecreatefromjpeg` 和 `imagejpeg`，而安装没有任何提示（[#50](https://github.com/version-fox/vfox-php/issues/50)）。
+- `.php-version` 文件（phpenv 写的那种）会选中文件所写的已安装 PHP。`8` 和 `8.4` 取已安装的最新的不带后缀的构建，未安装的版本什么也不选（见[版本](versions.md#php-version-文件)，[#62](https://github.com/version-fox/vfox-php/issues/62)）。
 
 ## 0.3.5（2026-12-07）
 

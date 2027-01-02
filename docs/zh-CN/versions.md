@@ -59,6 +59,22 @@ vfox 用发布版本给已安装的 PHP 命名：`8.5.12`，Windows 上的 NTS �
 
 `vfox use` 给出的版本系列或主版本，选的是已安装的、默认类型中最新的构建，即不带后缀的名字：在 Linux 和 macOS 上是 NTS 构建，在 Windows 上是 TS 构建。所以即使装了更新的 8.4 的 `-zts` 或 `-nts` 构建，`vfox use php@8.4` 也不会选它。要选它，就把名字写出来，如 `vfox use php@8.4.5-zts`。未安装的版本会提示未安装，`vfox use` 不会改用其他类型的构建。
 
+## `.php-version` 文件
+
+vfox 0.4.0 及更新版本会读取项目的 `.php-version` 文件，也就是 `phpenv local` 写的文件。0.7.1 之前的版本默认关闭版本文件，请先运行 `vfox config legacyVersionFile.enable true`。与 phpenv 一样，以第一个非空行的第一个词为准：
+
+| 文件内容 | vfox 选中 |
+| --- | --- |
+| `8.4.14`，或 `8.4.14-zts` 这样的名字 | 该已安装的 PHP |
+| `8` 或 `8.4` | 已安装的、默认类型中最新的构建，与 `vfox use` 相同 |
+| `system`，或未安装的版本 | 什么也不选 |
+
+vfox 不会替你安装该版本：请先运行 `vfox install php@8.4`。同一文件夹中的 `.vfox.toml` 优先于 `.php-version`。
+
+设置 `vfox config legacyVersionFile.strategy latest_installed` 后，文件所写的版本未安装时，会改选已安装的最新的不带后缀的构建。这需要 vfox 0.7.0 或更新版本：更早的版本不会把该策略传给插件。`latest_available` 与默认的 `specified` 相同：插件不会在显示提示符时获取发布列表。`vfox config legacyVersionFile.enable false` 会关闭版本文件的读取。
+
+`idiomatic_version_file_enable_tools` 中列出本插件的安装名称后，mise 也会通过本插件读取该文件。如果插件以 `php` 为名安装，取代 mise 自带的 `php`，请运行 `mise settings add idiomatic_version_file_enable_tools php`；如果以 `vfox-php` 为名安装，则要填 `vfox-php`。插件把文件所写的版本原样交给 mise，由 mise 与它已安装的 PHP 版本匹配。
+
 ## 错误
 
 - `PHP version not found: 8.4.9`：没有匹配的发布版本。请对照 `vfox search php` 检查拼写。

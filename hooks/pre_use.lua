@@ -14,20 +14,6 @@
 
 local util = require("util")
 
---- The pattern of the installed names that a line or a major selects: the plain
---- names of its releases, which carry no -zts or -nts. Nil for any other version.
-local function plain_builds(version)
-    local major, minor = version:match("^(%d+)%.(%d+)$")
-    if major then
-        return "^" .. major .. "%." .. minor .. "%.%d+$"
-    end
-    major = version:match("^(%d+)$")
-    if major then
-        return "^" .. major .. "%.%d+%.%d+$"
-    end
-    return nil
-end
-
 --- Chooses the installed PHP that vfox use takes for the version. A line or a
 --- major takes the newest installed build of the default type, the plain name:
 --- the TS build on Windows, the NTS build on Linux and macOS. A full release, or
@@ -40,15 +26,9 @@ function PLUGIN:PreUse(ctx)
     if version == "" then
         return nil
     end
-    local pattern = plain_builds(version)
-    if not pattern then
-        return { version = version }
-    end
-    local newest
+    local names = {}
     for name in pairs(ctx.installedSdks or {}) do
-        if name:match(pattern) and (not newest or util.compare_versions(name, newest) > 0) then
-            newest = name
-        end
+        table.insert(names, name)
     end
-    return { version = newest or version }
+    return { version = util.newest_plain_build(names, version) or version }
 end

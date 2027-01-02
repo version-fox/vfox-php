@@ -34,6 +34,8 @@ vfox install php@8.4.5-zts  # Linux and macOS only: the thread-safe (ZTS) build 
 
 On Windows a plain version is the thread-safe (TS) build, and `-nts` selects the non-thread-safe (NTS) build. On Linux and macOS a plain version is the NTS build, and `-zts` selects the thread-safe one. See [docs/versions.md](docs/versions.md) for how a version is matched, where the lists come from and the errors you may see.
 
+A project with a `.php-version` file, as phpenv writes it, selects the installed PHP that the file names. See [docs/versions.md](docs/versions.md#php-version-files).
+
 ## Prerequisites
 
 On Linux and macOS, PHP installation requires some dependencies: a compiler and the development libraries that PHP is built against. The packages for each system are listed in [docs/platforms.md](docs/platforms.md). On Windows, the builds need the Microsoft Visual C++ v14 Redistributable (2015-2026; x64, or x86 for x86 PHP). The install adds it when it is missing or older than the PHP build needs, after Windows asks for permission to run Microsoft's installer. See [docs/platforms.md](docs/platforms.md#windows).
