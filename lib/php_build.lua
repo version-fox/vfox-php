@@ -59,8 +59,10 @@ local function output(command)
     return (string.gsub(text, "%s+$", ""))
 end
 
-local function has_space(text)
-    return string.find(text, "%s") ~= nil
+-- PHP cannot be built under a path with a space, which make install does not quote, or an
+-- apostrophe, which breaks the config.status that configure writes.
+local function breaks_build(path)
+    return string.find(path, "[%s']") ~= nil
 end
 
 local function parent_of(path)
@@ -506,8 +508,9 @@ local function check_linux_dependencies(explicit)
     error(table.concat(lines, "\n"), 0)
 end
 
--- The directory that PHP is built in, when the install path holds no space: the first of
--- the XDG data directory, the data directory under HOME, and /var/tmp, that holds no space.
+-- The directory that PHP is built in, when it cannot be built in the install path: the first
+-- of the XDG data directory, the data directory under HOME, and /var/tmp, that holds no space
+-- and no apostrophe.
 function php_build.build_base()
     local candidates = {}
     local xdg = os.getenv("XDG_DATA_HOME")
@@ -520,15 +523,15 @@ function php_build.build_base()
     end
     table.insert(candidates, "/var/tmp/vfox-php-" .. probe.user_id())
     for _, candidate in ipairs(candidates) do
-        if not has_space(candidate) then
+        if not breaks_build(candidate) then
             return candidate
         end
     end
-    error("ERROR: no directory without spaces to build PHP in", 0)
+    error("ERROR: no directory without spaces or apostrophes to build PHP in", 0)
 end
 
--- The build directory of an install path with a space. Its name is the checksum of the
--- path, so two install paths never share one.
+-- The build directory of an install path with a space or an apostrophe. Its name is the
+-- checksum of the path, so two install paths never share one.
 function php_build.build_dir_for(install_path)
     return php_build.build_base() .. "/builds/" .. probe.checksum(install_path)
 end
@@ -543,8 +546,8 @@ local function discard_build(install_path, build_dir, source_path)
     remove_tree(source_path)
 end
 
--- Removes the build directory that an install path with a space links to. vfox removes
--- the link itself. This removes what the link points to, and nothing else.
+-- Removes the build directory that an install path with a space or an apostrophe links
+-- to. vfox removes the link itself. This removes what the link points to, and nothing else.
 function php_build.remove_build(install_path)
     if not is_link(install_path) then
         return
@@ -642,8 +645,8 @@ local function install_composer(install_path)
     end
 
     local php = php_build.quote(bin .. "/php")
-    local check = "if (hash_file('sha384', '" .. setup .. "') === '" .. expected .. "') { exit(0); } exit(1);"
-    if not succeeds(php .. " -r " .. php_build.quote(check)) then
+    local check = "exit(hash_file('sha384', $argv[1]) === '" .. expected .. "' ? 0 : 1);"
+    if not succeeds(php .. " -r " .. php_build.quote(check) .. " " .. php_build.quote(setup)) then
         os.remove(setup)
         error(
             "The Composer installer does not match the sha384 that Composer publishes; Composer was not installed.",
@@ -660,8 +663,9 @@ local function install_composer(install_path)
 end
 
 -- Builds PHP from its source in install_path, which holds the release, and installs Composer
--- into it. A path with a space is built in a directory without spaces, and the path becomes a
--- link to that directory. Any failure after the source is moved removes that build again.
+-- into it. A path with a space or an apostrophe is built in a directory without them, and the
+-- path becomes a link to that directory. Any failure after the source is moved removes that
+-- build again.
 function php_build.install(install_path, version, zts)
     local darwin = operating_system() == "darwin"
     local explicit = explicit_options() ~= nil
@@ -676,7 +680,7 @@ function php_build.install(install_path, version, zts)
     local prefix = install_path
     local source_path = install_path .. "_source"
     local build_dir = nil
-    if has_space(install_path) then
+    if breaks_build(install_path) then
         build_dir = php_build.build_dir_for(install_path)
         prefix = build_dir
         source_path = build_dir .. ".source"

@@ -87,6 +87,11 @@ local function fresh(overrides)
 end
 fresh()
 
+-- The path that php_build.quote wrote between the outer quotes.
+local function unquote(text)
+    return (string.gsub(text, "'\\''", "'"))
+end
+
 -- The answer of the fake machine to a command: 0 when the check passes, 1 otherwise.
 local function answer(command)
     for _, pattern in ipairs(H.fail) do
@@ -113,32 +118,32 @@ local function answer(command)
     end
     local path = string.match(command, "^test %-e '(.*)'$")
     if path then
-        return H.existing[path] and 0 or 1
+        return H.existing[unquote(path)] and 0 or 1
     end
     path = string.match(command, "^test %-L '(.*)'$")
     if path then
-        return H.links[path] and 0 or 1
+        return H.links[unquote(path)] and 0 or 1
     end
     if string.find(command, "hash_file", 1, true) then
         return H.sha_ok and 0 or 1
     end
     path = string.match(command, "^mkdir %-p '(.*)'$")
     if path then
-        H.dirs[path] = true
+        H.dirs[unquote(path)] = true
     end
     local from, to = string.match(command, "^mv '(.-)' '(.-)'$")
     if from then
-        table.insert(H.moves, { from, to })
+        table.insert(H.moves, { unquote(from), unquote(to) })
         return 0
     end
     local target, link = string.match(command, "^ln %-s '(.-)' '(.-)'$")
     if target then
-        H.links[link] = target
+        H.links[unquote(link)] = unquote(target)
         return 0
     end
     path = string.match(command, "^rm %-rf '(.*)'$")
     if path then
-        table.insert(H.removed, path)
+        table.insert(H.removed, unquote(path))
     end
     return 0
 end
@@ -167,7 +172,7 @@ local function output_of(command)
     end
     local link = string.match(command, "^readlink '(.*)'$")
     if link then
-        return H.links[link] or ""
+        return H.links[unquote(link)] or ""
     end
     return ""
 end
@@ -691,6 +696,11 @@ fresh({ env = { HOME = "/home/user", XDG_DATA_HOME = "/home/user/xdg data" } })
 assert(php_build.build_base() == "/home/user/.local/share/vfox-php", "a space in XDG_DATA_HOME is skipped")
 fresh({ env = { HOME = "/home/John Doe" } })
 assert(php_build.build_base() == "/var/tmp/vfox-php-1000", "a space in HOME is skipped: " .. php_build.build_base())
+fresh({ env = { HOME = "/home/O'Brien" } })
+assert(
+    php_build.build_base() == "/var/tmp/vfox-php-1000",
+    "an apostrophe in HOME is skipped: " .. php_build.build_base()
+)
 fresh({ env = { HOME = "/home/user" } })
 assert(
     php_build.build_dir_for("/home/John Doe/.vfox/sdks/php-8.5.12") == "/home/user/.local/share/vfox-php/builds/4242",
@@ -739,6 +749,24 @@ assert(mentions(build_commands(), "--prefix=" .. build_dir), "configure builds i
 assert(H.files[spaced .. "/conf.d/php.ini"] ~= nil, "php.ini goes through the link")
 assert(contains(H.removed, build_dir .. ".source"), "the source is removed after the build")
 print("an install path with a space is built outside it, and linked")
+
+-- An apostrophe breaks config.status, so it is handled the same way. The path of the Composer
+-- installer is an argument of PHP, and not a part of the PHP code that checks it.
+local apostrophe = "/home/user/O'Brien/sdks/php-8.5.12"
+fresh({ existing = { [build_dir .. ".source"] = true } })
+php_build.install(apostrophe, "8.5.12", false)
+assert(H.moves[1][1] == apostrophe and H.moves[1][2] == build_dir .. ".source", "the source moves out of the path")
+assert(H.links[apostrophe] == build_dir, "the install path links to the build directory")
+assert(mentions(build_commands(), "--prefix=" .. build_dir), "configure builds into the build directory")
+assert(not mentions(build_commands(), "Brien"), "no build step sees the apostrophe")
+local setup = php_build.quote(apostrophe .. "/bin/composer-setup.php")
+local check = "'exit(hash_file('\\''sha384'\\'', $argv[1]) === '\\''ABCDEF'\\'' ? 0 : 1);' " .. setup
+assert(mentions(H.commands, check), "the code reads the installer's path from its argument")
+assert(mentions(H.commands, setup .. " --install-dir="), "composer is installed")
+fresh({ links = { [apostrophe] = build_dir }, existing = { [build_dir] = true } })
+php_build.remove_build(apostrophe)
+assert(contains(H.removed, build_dir), "the build directory is removed with the install")
+print("an install path with an apostrophe is built outside it, and linked")
 
 -- 12. A failed build removes what it made when the path has a space, and nothing more when
 -- it does not.

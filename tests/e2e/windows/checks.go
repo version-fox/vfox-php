@@ -293,6 +293,68 @@ func checkVersionFile(s *session, version string) {
 	}
 }
 
+// checkMiseDetectedLink exercises detection with a real NTS build in a mise
+// release folder and a moving junction, without downloading a second PHP.
+func checkMiseDetectedLink(s *session, version string) {
+	s.t.Helper()
+	const data = `C:\mise fixtures\data`
+	root := data + `\installs\php`
+	release := root + `\` + version
+	name := "php@" + version + "-nts"
+	s.ok(selectIn(ntsDir) + fmt.Sprintf(`$src = Split-Path (Get-Command php).Source;
+		New-Item -ItemType Directory -Path '%[1]s' -Force | Out-Null;
+		Get-ChildItem -LiteralPath $src | Copy-Item -Recurse -Destination '%[1]s';
+		New-Item -ItemType Junction -Path '%[2]s\%[3]s' -Target '%[1]s' | Out-Null`,
+		release, root, strings.Split(version, ".")[0]))
+	s.ok(fmt.Sprintf(`vfox uninstall '%s'`, name))
+
+	// mise writes the physical target to its junction. Detect must choose the
+	// release even when invoked with a different spelling of the data directory.
+	s.ok(`New-Item -ItemType Directory -Path 'C:\mise fixtures\x' | Out-Null;
+		New-Item -ItemType Junction -Path 'C:\mise fixtures\view' -Target 'C:\mise fixtures\data' | Out-Null`)
+	for _, spelling := range []string{data, `c:\MISE FIXTURES\DATA`, `C:\mise fixtures\\data`, `C:\mise fixtures\.\data`, `C:\mise fixtures\x\..\data`, `C:\mise fixtures\view`} {
+		linked := common.StripANSI(s.ok(fmt.Sprintf(`$env:MISE_DATA_DIR = '%s'; vfox link --detect -y php`, spelling)))
+		// vfox may clean the prefix when it creates the link. It must still
+		// name the exact release, not just the moving major/minor alias.
+		want := `\installs\php\` + version
+		if !strings.Contains(linked, name) || !strings.Contains(strings.ToLower(linked), want) {
+			s.t.Fatalf("mise data %s: PHP was not detected at the release folder:\n%s", spelling, linked)
+		}
+		listed := common.StripANSI(s.ok("vfox list php"))
+		if !strings.Contains(strings.ToLower(listed), want) {
+			s.t.Fatalf("mise data %s: the link does not use the release folder:\n%s", spelling, listed)
+		}
+		s.ok(fmt.Sprintf(`vfox uninstall '%s'`, name))
+	}
+
+	// In contrast, an explicit mise link to an external PHP installation must
+	// retain its version name, even when the data directory starts with a tilde.
+	// Reuse the release above as the external directory without modifying it.
+	minor := strings.Join(strings.Split(version, ".")[:2], ".")
+	s.ok(fmt.Sprintf(`$aliasRoot = Join-Path $env:USERPROFILE 'mise linked data\installs\php';
+		New-Item -ItemType Directory -Path $aliasRoot -Force | Out-Null;
+		$alias = Join-Path $aliasRoot '%s';
+		New-Item -ItemType Junction -Path $alias -Target '%s' | Out-Null`, minor, release))
+	alias := `mise linked data\installs\php\` + minor
+	for i, env := range []string{
+		`$env:MISE_DATA_DIR = '~\mise linked data'; `,
+		fmt.Sprintf(`$env:MISE_DATA_DIR = Join-Path $env:USERPROFILE 'mise linked data';
+			$alias = Join-Path $env:USERPROFILE '%s'; $env:PATH = "$alias;$env:PATH"; `, alias),
+	} {
+		if i > 0 {
+			s.ok(fmt.Sprintf(`vfox uninstall '%s'`, name))
+		}
+		linked := common.StripANSI(s.ok(env + "vfox link --detect -y php"))
+		if !strings.Contains(linked, name) || !strings.Contains(linked, alias) {
+			s.t.Fatalf("an externally linked mise PHP was not detected at %s:\n%s", alias, linked)
+		}
+		listed := common.StripANSI(s.ok("vfox list php"))
+		if !strings.Contains(listed, alias) {
+			s.t.Fatalf("the link does not retain the external mise alias %s:\n%s", alias, listed)
+		}
+	}
+}
+
 // systemPHPWin is a folder of its own at the root of C:, where a PHP installed by
 // hand would be. The run keeps a copy of its TS build there, so that
 // `vfox link --detect` has an install to find that vfox did not make.

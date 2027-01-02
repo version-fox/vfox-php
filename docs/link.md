@@ -14,7 +14,8 @@ vfox lists what the plugin found and links what you pick. `vfox link --detect -y
 
 - Homebrew kegs: `php` and `php@X.Y` under `/opt/homebrew/opt`, `/usr/local/opt` and Linuxbrew
 - Folders whose names start with `php` under `/opt` and `/usr/local`, such as `/opt/php-8.4`
-- The version managers asdf, mise and phpenv
+- mise: `MISE_DATA_DIR/installs/php`. Without an override, the data directory is `%LOCALAPPDATA%\mise` on Windows and `~/.local/share/mise` on Linux and macOS. A leading `~` in the override denotes the home directory. Detection uses the release folder, not the moving `8`, `8.3` or `latest` aliases, but keeps explicit links to installations outside the PHP installs directory.
+- The version managers asdf and phpenv
 - MAMP on macOS (`/Applications/MAMP/bin/php`)
 - On Windows: Scoop (`%USERPROFILE%\scoop\apps\php`), XAMPP (`C:\xampp\php`), Laragon (`C:\laragon\bin\php`), WampServer (`C:\wamp64\bin\php` and `C:\wamp\bin\php`), Chocolatey (`%ProgramData%\chocolatey\lib\php\tools`), `C:\php`, the folders under `C:\Program Files\PHP` and `C:\Program Files (x86)\PHP`, and the folders whose names start with `php` under `C:\` and `C:\tools`
 - The CI runner tool caches (`/opt/hostedtoolcache/PHP` and `C:\hostedtoolcache\windows\PHP`)

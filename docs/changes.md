@@ -6,10 +6,12 @@ What each release changed. Dates are in UTC: the day each release was published 
 
 ## Unreleased
 
+- `vfox link --detect php` finds PHP installed by mise on Windows and respects `MISE_DATA_DIR` on all platforms. Windows NTS builds are linked by release, such as `php@8.3.26-nts` ([#65](https://github.com/version-fox/vfox-php/issues/65)).
 - On Linux and macOS, `vfox install php@8.4 --as web` builds the release selected by the plugin and installs it under the copy's name.
 - On Linux and macOS, `vfox link --detect php` links the folder of a version that mise installed, such as `installs/php/8.3.26`. Before, it linked mise's `installs/php/8`, which mise moves to the newest 8.x, so the PHP behind the linked version changed ([#64](https://github.com/version-fox/vfox-php/issues/64)).
 - On Linux and macOS, PHP 8.1 to 8.4 build on a machine that already has a PHP on `PATH`. `make` used that PHP to write `Zend/zend_vm_opcodes.h` again, and the build stopped with `error: operator '==' has no left operand`. The build now uses the files that the source tarball ships ([#67](https://github.com/version-fox/vfox-php/issues/67)).
 - Windows: PHP installs when the path of the install folder has a letter that is not ASCII, an apostrophe, a `%` or a `^`, as in `C:\Users\José` and `C:\Users\O'Brien`. The install failed there with messages that blamed the Visual C++ Redistributable or the Composer download. When the path has a letter that the system code page of Windows does not have, PHP does not find its `php.ini`, and with a `;` or the name of a variable such as `%TEMP%` in the path, it does not start. The install now names the folder in these cases ([#47](https://github.com/version-fox/vfox-php/issues/47)).
+- On Linux and macOS, PHP builds when the install path holds an apostrophe, such as a `VFOX_HOME` under `/home/O'Brien`. Before, `./configure` stopped with a syntax error in `config.status`. Such a path is now handled like one with a space: PHP is built in another directory, and the install path links to it ([#53](https://github.com/version-fox/vfox-php/issues/53)).
 - A `.php-version` file, as phpenv writes it, selects the installed PHP that it names. `8` and `8.4` take the newest installed plain build, and a version that is not installed selects nothing (see [versions](versions.md#php-version-files), [#62](https://github.com/version-fox/vfox-php/issues/62)).
 
 ## 0.3.5 (2026-12-07)

@@ -326,6 +326,7 @@ func runOne(ctx context.Context, t *testing.T, image string, c common.Combo, att
 	checkRuntime(s, version)
 	checkNTS(s, version)
 	checkVersionFile(s, version)
+	checkMiseDetectedLink(s, version)
 	checkDetectedLink(s, version)
 	checkSearch(ctx, s, version, attempts)
 

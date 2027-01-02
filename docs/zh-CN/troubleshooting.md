@@ -37,7 +37,7 @@ PHP 没有为这个架构发布构建。在 Windows on ARM 上没有可以安装
 
 ### `Failed to remove the PHP build behind <path>`
 
-`vfox uninstall` 无法删除安装路径所链接的构建目录。构建目录是下列路径之一下的 `builds/<校验和>`，取其中第一个已设置且不含空格的：`$XDG_DATA_HOME/vfox-php`、`~/.local/share/vfox-php` 或 `/var/tmp/vfox-php-<uid>`。请检查该目录的权限，手动删除它，然后重新卸载。见[平台](platforms.md#linux)。
+`vfox uninstall` 无法删除安装路径所链接的构建目录。构建目录是下列路径之一下的 `builds/<校验和>`，取其中第一个已设置且不含空格和撇号的：`$XDG_DATA_HOME/vfox-php`、`~/.local/share/vfox-php` 或 `/var/tmp/vfox-php-<uid>`。请检查该目录的权限，手动删除它，然后重新卸载。见[平台](platforms.md#linux)。
 
 ### `links to <target>, which is not a vfox-php build directory`
 

@@ -21,7 +21,7 @@ MAKEFLAGS=-j8 PHP_WITH_PEAR=yes vfox install php@8.5
 
 未设置 `PHP_WITHOUT_PCRE_JIT` 时，PCRE JIT 保持开启，与 PHP 的默认值一致。
 
-在 Linux 和 macOS 上，无论这些变量如何设置，含空格的安装路径都会在不含空格的目录里构建，见[平台](platforms.md#linux)。
+在 Linux 和 macOS 上，无论这些变量如何设置，含空格或撇号的安装路径都会在不含这些字符的目录里构建，见[平台](platforms.md#linux)。
 
 ## PHP_CONFIGURE_OPTIONS
 
