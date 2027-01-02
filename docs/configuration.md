@@ -21,7 +21,7 @@ On Windows these variables do nothing: the plugin unpacks a prebuilt build and c
 
 With `PHP_WITHOUT_PCRE_JIT` unset, PCRE JIT is on, as PHP has it by default.
 
-On Linux and macOS an install path with a space or an apostrophe is built in a directory without them, whatever these variables are set to. See [platforms](platforms.md#linux).
+On Linux and macOS an install path with a space, an apostrophe or a character of the shell, such as `$` or `&`, is built in a directory without them, whatever these variables are set to. See [platforms](platforms.md#linux).
 
 ## PHP_CONFIGURE_OPTIONS
 

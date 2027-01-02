@@ -699,6 +699,9 @@ missing = php_build.missing_dependencies(true)
 assert(#missing == 0, "they are not needed when PHP_CONFIGURE_OPTIONS is set: " .. #missing)
 print("Linux build dependencies are checked, and reported with their packages")
 
+-- The characters besides a space and an apostrophe that the shell or make reads as syntax.
+local SHELL_CHARACTERS = { "$", "`", '"', "(", ")", "&", ";", "#", "\\", "|", "<", ">", "=", "{", "[", "[b]" }
+
 -- 9. The directory that PHP is built in for an install path with a space.
 fresh({ env = { HOME = "/home/user" } })
 assert(php_build.build_base() == "/home/user/.local/share/vfox-php", php_build.build_base())
@@ -713,6 +716,13 @@ assert(
     php_build.build_base() == "/var/tmp/vfox-php-1000",
     "an apostrophe in HOME is skipped: " .. php_build.build_base()
 )
+for _, character in ipairs(SHELL_CHARACTERS) do
+    fresh({ env = { HOME = "/home/a" .. character .. "b" } })
+    assert(
+        php_build.build_base() == "/var/tmp/vfox-php-1000",
+        character .. " in HOME is skipped: " .. php_build.build_base()
+    )
+end
 fresh({ env = { HOME = "/home/user" } })
 assert(
     php_build.build_dir_for("/home/John Doe/.vfox/sdks/php-8.5.12") == "/home/user/.local/share/vfox-php/builds/4242",
@@ -779,6 +789,29 @@ fresh({ links = { [apostrophe] = build_dir }, existing = { [build_dir] = true } 
 php_build.remove_build(apostrophe)
 assert(contains(H.removed, build_dir), "the build directory is removed with the install")
 print("an install path with an apostrophe is built outside it, and linked")
+
+-- The characters of the shell and of make are handled the same way.
+for _, character in ipairs(SHELL_CHARACTERS) do
+    local path = "/home/user/a" .. character .. "b/sdks/php-8.5.12"
+    fresh()
+    php_build.install(path, "8.5.12", false)
+    assert(H.links[path] == build_dir, character .. ": the install path links to the build directory")
+    for _, command in ipairs(build_commands()) do
+        assert(not string.find(command, "/a" .. character .. "b", 1, true), "a build step sees the path: " .. command)
+    end
+    fresh({ links = { [path] = build_dir }, existing = { [build_dir] = true } })
+    php_build.remove_build(path)
+    assert(contains(H.removed, build_dir), character .. ": the build directory is removed with the install")
+end
+print("an install path with a character of the shell is built outside it, and linked")
+
+-- PHP builds under these, so the install path is no link.
+for _, character in ipairs({ "*", "?", "!", "%", ",", "@", "+", "~", "^", "é" }) do
+    fresh()
+    php_build.install("/home/user/a" .. character .. "b/sdks/php-8.5.12", "8.5.12", false)
+    assert(next(H.links) == nil, character .. ": PHP is built in place")
+end
+print("an install path with another character is built in place")
 
 -- 12. A failed build removes what it made when the path has a space, and nothing more when
 -- it does not.

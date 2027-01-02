@@ -33,7 +33,7 @@ Install them and run vfox install again. The packages are named for Debian and U
 
 不检查 `bison` 和 `re2c`：发布包里已经带有生成好的语法分析器和扫描器，只有从 git 检出的源码才需要它们。OpenSSL、readline、gettext 和 xsl 这几项平台依赖只在没有设置 `PHP_CONFIGURE_OPTIONS` 时才检查，因为只有那时才会用到平台选项。
 
-安装路径可以含有空格或撇号，例如 `/home/John Doe` 或 `/home/O'Brien` 下的 `VFOX_HOME`。PHP 的 `make install` 不会给路径加引号，而撇号会破坏 `./configure` 生成的 `config.status`，所以 PHP 无法直接构建或安装到这样的路径。因此插件会在不含空格和撇号的目录里构建 PHP，安装路径则链接到该目录。构建目录是 `builds/<校验和>`，位于下列基础目录中第一个已设置且不含空格和撇号的那个之下：`$XDG_DATA_HOME/vfox-php`，然后是 `~/.local/share/vfox-php`，最后是 `/var/tmp/vfox-php-<uid>`。校验和由安装路径算出，所以两个 `VFOX_HOME` 不会共用同一个目录。`vfox uninstall` 会删除链接，连同构建目录一起删除。这需要 vfox 0.4.0 或更新版本，它把安装路径传给 `PreUninstall` 钩子。更旧的 vfox 没有这个钩子，请手动删除构建目录。
+安装路径可以含有空格或撇号，例如 `/home/John Doe` 或 `/home/O'Brien` 下的 `VFOX_HOME`，也可以含有 shell 或 `make` 当作语法的字符：`$`、反引号、`"`、`(`、`)`、`&`、`;`、`#`、`\`、`|`、`<`、`>`、`=`，或者 `[b]`、`{a,b}` 这样成对的括号。`;` 需要 vfox 1.1.1 或更新版本：vfox 1.1.0 无法从这样的路径加载插件。PHP 的构建不会给路径加引号，所以 PHP 无法直接构建或安装到这样的路径。因此插件会在不含这些字符的目录里构建 PHP，安装路径则链接到该目录。构建目录是 `builds/<校验和>`，位于下列基础目录中第一个已设置且不含这些字符的那个之下：`$XDG_DATA_HOME/vfox-php`，然后是 `~/.local/share/vfox-php`，最后是 `/var/tmp/vfox-php-<uid>`。校验和由安装路径算出，所以两个 `VFOX_HOME` 不会共用同一个目录。`vfox uninstall` 会删除链接，连同构建目录一起删除。这需要 vfox 0.4.0 或更新版本，它把安装路径传给 `PreUninstall` 钩子。更旧的 vfox 没有这个钩子，请手动删除构建目录。
 
 从 PHP 7.4 起，JPEG 和 PNG 的支持来自系统的 libgd（`libgd-dev`），因为构建使用 `--with-external-gd`。E2E 套件会检查 gd 是否报告 JPEG 支持。
 
@@ -43,7 +43,7 @@ gmp 和 sodium 是可选的。插件在对应的库和头文件都已安装时�
 
 ## macOS
 
-与 Linux 一样，含空格或撇号的安装路径会在不含这些字符的目录里构建，见 [Linux](#linux)。构建依赖 Homebrew。没有它，构建会以 `ERROR: Please install homebrew for OSX` 停止。请安装下面这些 formula：
+与 Linux 一样，含空格、撇号或 shell 特殊字符的安装路径会在不含这些字符的目录里构建，见 [Linux](#linux)。构建依赖 Homebrew。没有它，构建会以 `ERROR: Please install homebrew for OSX` 停止。请安装下面这些 formula：
 
 ```shell
 brew install autoconf automake bison freetype gd gettext icu4c krb5 libedit libiconv libjpeg libpng libxml2 libxslt libzip oniguruma openssl@3 pkg-config re2c zlib

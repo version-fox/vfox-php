@@ -59,10 +59,13 @@ local function output(command)
     return (string.gsub(text, "%s+$", ""))
 end
 
--- PHP cannot be built under a path with a space, which make install does not quote, or an
--- apostrophe, which breaks the config.status that configure writes.
+-- PHP cannot be built under a path with a space or another character that the shell or make
+-- reads as syntax: configure, config.status and the Makefile do not quote their paths.
+-- make takes [b] for a file pattern, which does not match a folder named [b], and the shell
+-- expands {a,b}. A lone [ or { builds, but is not worth telling apart.
+-- Characters such as * ? ! % , @ + ~ ^ and letters that are not ASCII do build.
 local function breaks_build(path)
-    return string.find(path, "[%s']") ~= nil
+    return string.find(path, "[%s'\"`$()&;#\\|<>={%[]") ~= nil
 end
 
 local function parent_of(path)
@@ -518,8 +521,8 @@ local function check_linux_dependencies(explicit)
 end
 
 -- The directory that PHP is built in, when it cannot be built in the install path: the first
--- of the XDG data directory, the data directory under HOME, and /var/tmp, that holds no space
--- and no apostrophe.
+-- of the XDG data directory, the data directory under HOME, and /var/tmp, whose path does not
+-- break the build.
 function php_build.build_base()
     local candidates = {}
     local xdg = os.getenv("XDG_DATA_HOME")
@@ -536,10 +539,10 @@ function php_build.build_base()
             return candidate
         end
     end
-    error("ERROR: no directory without spaces or apostrophes to build PHP in", 0)
+    error("ERROR: no directory without spaces or shell characters to build PHP in", 0)
 end
 
--- The build directory of an install path with a space or an apostrophe. Its name is the
+-- The build directory of an install path that breaks the build. Its name is the
 -- checksum of the path, so two install paths never share one.
 function php_build.build_dir_for(install_path)
     return php_build.build_base() .. "/builds/" .. probe.checksum(install_path)
@@ -555,8 +558,8 @@ local function discard_build(install_path, build_dir, source_path)
     remove_tree(source_path)
 end
 
--- Removes the build directory that an install path with a space or an apostrophe links
--- to. vfox removes the link itself. This removes what the link points to, and nothing else.
+-- Removes the build directory that the install path links to, when it is a link. vfox removes
+-- the link itself. This removes what the link points to, and nothing else.
 function php_build.remove_build(install_path)
     if not is_link(install_path) then
         return
@@ -672,8 +675,8 @@ local function install_composer(install_path)
 end
 
 -- Builds PHP from its source in install_path, which holds the release, and installs Composer
--- into it. A path with a space or an apostrophe is built in a directory without them, and the
--- path becomes a link to that directory. Any failure after the source is moved removes that
+-- into it. When the path breaks the build, PHP is built in another directory, and the path
+-- becomes a link to that directory. Any failure after the source is moved removes that
 -- build again.
 function php_build.install(install_path, version, zts)
     local darwin = operating_system() == "darwin"
