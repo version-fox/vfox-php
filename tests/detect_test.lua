@@ -57,6 +57,24 @@ io.popen = function(command)
         lines = S.dirs[norm(command:match('^dir /b /ad "(.-)"'))] or {}
     elseif command:match("^readlink '(.-)'") then
         lines = { S.links[command:match("^readlink '(.-)'")] }
+    elseif command:find(" -n -r ", 1, true) then
+        local paths = {}
+        for hex in command:gmatch("hex2bin%('(%x+)'%)") do
+            local path = hex:gsub("..", function(pair)
+                return string.char(tonumber(pair, 16))
+            end)
+            table.insert(paths, norm(path))
+        end
+        local left, right = S.realpaths[paths[1]], S.realpaths[paths[2]]
+        if left and right then
+            lines = { left, right }
+        end
+    elseif command:match("^powershell%.exe ") then
+        local bytes = {}
+        for byte in command:match("%[byte%[%]%]%(([%d,]+)%)"):gmatch("%d+") do
+            table.insert(bytes, string.char(assert(tonumber(byte))))
+        end
+        lines = { S.links[table.concat(bytes)] }
     else
         local exe = command:match("^'(.-)' %-v") or command:match('^""(.-)" %-v')
         if exe then
@@ -91,6 +109,10 @@ local function scene(opts)
     S.env = opts.env or {}
     S.files, S.dirs, S.which, S.probes = {}, {}, opts.which or {}, {}
     S.links = opts.links or {}
+    S.realpaths = {}
+    for path, physical in pairs(opts.realpaths or {}) do
+        S.realpaths[norm(path)] = physical
+    end
     for _, path in ipairs(opts.files or {}) do
         S.files[norm(path)] = true
     end
@@ -285,6 +307,150 @@ expect_count(list, 2)
 expect_found(list, "8.3.25", mise .. "/8.3.25", "installed by mise")
 expect_found(list, "8.3.26", mise .. "/8.3.26", "installed by mise")
 print("mise's version links are resolved to the folder of the version")
+
+-- An override replaces the Unix default, including on macOS.
+for _, platform in ipairs({ "linux", "darwin" }) do
+    local root = "/some other data/installs/php"
+    scene({
+        os = platform,
+        env = { HOME = "/home/test", MISE_DATA_DIR = "/some other data" },
+        dirs = { [root] = { "8.3.26" }, [mise] = { "8.3.25" } },
+        files = { root .. "/8.3.26/bin/php", mise .. "/8.3.25/bin/php" },
+        probes = { [root .. "/8.3.26/bin/php"] = php_8_3_26, [mise .. "/8.3.25/bin/php"] = php_8_3_25 },
+    })
+    list = detect.find_all()
+    expect_count(list, 1)
+    expect_found(list, "8.3.26", root .. "/8.3.26", "installed by mise")
+end
+
+-- An alias also on PATH must not win over the release folder.
+for _, data in ipairs({ "", "D:\\tool data" }) do
+    local local_app = "C:\\Users\\test\\AppData\\Local"
+    local root = (data == "" and local_app .. "\\mise" or data) .. "\\installs\\php"
+    local names = { "8", "8.3", "8.3.26", "latest" }
+    local files, probes = {}, {}
+    for _, name in ipairs(names) do
+        local exe = root .. "\\" .. name .. "\\php.exe"
+        table.insert(files, exe)
+        probes[exe] = { "PHP 8.3.26 (cli) (built: Sep 23 2025 18:11:37) (NTS Visual C++ 2019 x64)" }
+    end
+    scene({
+        os = "windows",
+        env = { USERPROFILE = "C:\\Users\\test", LOCALAPPDATA = local_app, MISE_DATA_DIR = data },
+        dirs = { [root] = names },
+        files = files,
+        probes = probes,
+        links = {
+            [root .. "\\8"] = root .. "\\8.3",
+            [root .. "\\8.3"] = root .. "\\8.3.26",
+            [root .. "\\latest"] = root .. "\\8.3.26",
+        },
+        which = { root .. "\\8\\php.exe" },
+    })
+    list = detect.find_all()
+    expect_count(list, 1)
+    expect_found(list, "8.3.26-nts", root .. "\\8.3.26", "installed by mise")
+end
+print("mise data directory overrides and Windows version folders are respected")
+
+-- The target mise writes uses the physical directory. Its spelling can differ
+-- from MISE_DATA_DIR even when the release is a sibling of the alias. PHP may
+-- also return the same directory with different casing on Windows.
+local physical = [[D:\work\md\installs\php]]
+for _, data in ipairs({ [[D:\work\\md]], [[D:\work\.\md]], [[D:\work\x\..\md]], [[D:\junction to md]], [[d:\WORK\MD]] }) do
+    local root = data .. [[\installs\php]]
+    local alias, release = root .. [[\8]], root .. [[\8.3.26]]
+    for _, target_dir in ipairs({ physical, [[D:\other\installs\php]] }) do
+        local external = target_dir ~= physical
+        scene({
+            os = "windows",
+            env = { MISE_DATA_DIR = data },
+            dirs = { [root] = { "8", "8.3.26" } },
+            files = { alias .. [[\php.exe]], release .. [[\php.exe]] },
+            probes = { [alias .. [[\php.exe]]] = php_8_3_26, [release .. [[\php.exe]]] = php_8_3_26 },
+            links = { [alias] = target_dir .. [[\8.3.26]] },
+            realpaths = { [root] = physical, [target_dir] = target_dir:upper() },
+        })
+        list = PLUGIN:Detect({})
+        expect_count(list, 1)
+        expect_found(list, "8.3.26-nts", external and alias or release, "installed by mise")
+    end
+end
+print("Windows mise aliases use the physical parent and preserve external links with the same basename")
+
+-- An alias on PATH is followed too when MISE_DATA_DIR spells the data folder
+-- another way. Otherwise it sorts before the release and is the one linked.
+do
+    local root, view = [[D:\work\md\installs\php]], [[D:\work\view\installs\php]]
+    local files, probes = {}, {}
+    for _, home in ipairs({ root .. [[\8]], root .. [[\8.3.26]], view .. [[\8]], view .. [[\8.3.26]] }) do
+        table.insert(files, home .. [[\php.exe]])
+        probes[home .. [[\php.exe]]] = php_8_3_26
+    end
+    scene({
+        os = "windows",
+        env = { MISE_DATA_DIR = [[D:\work\view]] },
+        dirs = { [view] = { "8", "8.3.26" } },
+        files = files,
+        probes = probes,
+        links = { [root .. [[\8]]] = root .. [[\8.3.26]], [view .. [[\8]]] = root .. [[\8.3.26]] },
+        realpaths = { [root] = root, [view] = root },
+        which = { root .. [[\8\php.exe]] },
+    })
+    list = detect.find_all()
+    expect_count(list, 1)
+    expect_found(list, "8.3.26-nts", root .. [[\8.3.26]], "on PATH")
+end
+print("a mise alias on PATH is followed when the data folder is spelled another way")
+
+-- A linked mise version can point outside the data directory. The alias itself
+-- must be kept, and a real directory named with a major/minor version must not
+-- be skipped either.
+for _, name in ipairs({ "8", "8.3", "latest" }) do
+    local root = "D:\\tool data\\installs\\php"
+    local linked = root .. "\\" .. name
+    local exe = linked .. "\\php.exe"
+    for _, target in ipairs({ "D:\\own php", false }) do
+        scene({
+            os = "windows",
+            env = { USERPROFILE = "C:\\Users\\test", MISE_DATA_DIR = "D:\\tool data" },
+            dirs = { [root] = { name } },
+            links = { [linked] = target or nil },
+            files = { exe },
+            probes = { [exe] = php_8_3_26 },
+            which = { exe },
+        })
+        list = detect.find_all()
+        expect_count(list, 1)
+        expect_found(list, "8.3.26-nts", linked, "installed by mise")
+    end
+end
+print("mise linked installations and regular version directories are kept on Windows")
+
+-- mise expands a leading tilde in its data directory.
+for _, opts in ipairs({
+    { os = "linux", home = "/home/test", data = "~/mdt", root = "/home/test/mdt/installs/php" },
+    { os = "darwin", home = "/Users/test", data = "~/mdt", root = "/Users/test/mdt/installs/php" },
+    { os = "linux", home = "/home/test", data = "~", root = "/home/test/installs/php" },
+    { os = "windows", home = "C:\\Users\\test", data = "~\\mdt", root = "C:\\Users\\test\\mdt\\installs\\php" },
+    { os = "windows", home = "C:\\Users\\test", data = "~/mdt", root = "C:\\Users\\test\\mdt\\installs\\php" },
+    { os = "windows", home = "C:\\Users\\test", data = "~", root = "C:\\Users\\test\\installs\\php" },
+}) do
+    local win = opts.os == "windows"
+    local path = opts.root .. (win and "\\8.3.26" or "/8.3.26")
+    local exe = path .. (win and "\\php.exe" or "/bin/php")
+    scene({
+        os = opts.os,
+        env = { HOME = opts.home, USERPROFILE = opts.home, MISE_DATA_DIR = opts.data },
+        dirs = { [opts.root] = { "8.3.26" } },
+        files = { exe },
+        probes = { [exe] = php_8_3_26 },
+    })
+    list = detect.find_all()
+    expect_count(list, 1)
+    expect_found(list, win and "8.3.26-nts" or "8.3.26", path, "installed by mise")
+end
+print("mise's tilde-prefixed data directory is expanded")
 
 -- A link that leads out of its folder is the install as its manager names it, so it is
 -- kept: Homebrew's opt links lead into the Cellar, and `mise link` to a folder elsewhere.
