@@ -44,6 +44,8 @@ local function sort(result)
     return result
 end
 
+local windows_current = "https://windows.php.net/downloads/releases/"
+
 local function windows()
     local arch = ({ amd64 = "x64", ["386"] = "x86", arm64 = "arm64" })[RUNTIME.archType]
     if not arch then
@@ -52,8 +54,8 @@ local function windows()
     local result, seen = {}, {}
     -- Current releases win when the same version also exists in the archive.
     for _, base in ipairs({
-        "https://windows.php.net/downloads/releases/",
-        "https://windows.php.net/downloads/releases/archives/",
+        windows_current,
+        windows_current .. "archives/",
     }) do
         html.parse(fetch(base)):find("a"):each(function(_, selection)
             local filename = (selection:attr("href") or ""):match("([^/]+)$") or ""
@@ -133,6 +135,25 @@ local function source()
         end
     end
     return sort(result)
+end
+
+-- The sha256 that windows.php.net publishes for a Windows build, as the 64 digits alone. Only the
+-- folder of the current releases has a sha256sum.txt, so an archived build gives nil. A current build
+-- whose sha256 cannot be read is an error: it must not install unchecked without a word. PreInstall
+-- asks for the chosen build only, so that listing the releases needs no third request.
+function releases.windows_sha256(url)
+    local filename = url:sub(#windows_current + 1)
+    if url:sub(1, #windows_current) ~= windows_current or filename:find("/", 1, true) then
+        return nil
+    end
+    local sums = windows_current .. "sha256sum.txt"
+    for line in fetch(sums):gmatch("[^\r\n]+") do
+        local digest, name = line:match("^(%x+)%s+%*?(%S+)%s*$")
+        if name == filename and #digest == 64 then
+            return digest
+        end
+    end
+    error("No sha256 for " .. filename .. " in " .. sums)
 end
 
 function releases.available()

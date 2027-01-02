@@ -141,3 +141,38 @@ func TestLastLine(t *testing.T) {
 		})
 	}
 }
+
+func TestPublishesSHA256(t *testing.T) {
+	sums := strings.Join([]string{
+		"aa *php-7.4.33-Win32-vc15-x64.zip",
+		"",
+		"bb *php-8.4.29-nts-Win32-vs17-x64.zip",
+		"cc *php-8.4.29-Win32-vs17-x86.zip",
+		"dd *php-debug-pack-8.3.38-Win32-vs16-x64.zip",
+		"ee *php-8.5.14-1-Win32-vs17-x64.zip",
+		"ff *php-8.5.14-1-nts-Win32-vs17-x64.zip",
+		"00 *php-8.2.30-nts-2-Win32-vs16-x64.zip",
+	}, "\r\n")
+	for spec, want := range map[string]bool{
+		"latest":     true,
+		"7":          true,
+		"7.4":        true,
+		"7.4.33":     true,
+		"7.4.3":      false,
+		"7.4.33-nts": false,
+		"8.4.29-nts": true,
+		"8.4":        false,
+		"8.3":        false,
+		"8.5":        true,
+		"8.5.14":     true,
+		"8.5.14-nts": true,
+		"8.5-nts":    true,
+		"8.5.1":      false,
+		"8.2.30-nts": true,
+		"8.2.30":     false,
+	} {
+		if got := publishesSHA256(sums, spec); got != want {
+			t.Errorf("publishesSHA256(%q) = %t, want %t", spec, got, want)
+		}
+	}
+}

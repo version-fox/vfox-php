@@ -74,6 +74,18 @@ responses[archives] = {
     "php-7.2.33-1-Win32-VC15-x64.zip",
     "php-7.2.33-Win32-VC15-x64.zip",
 }
+-- The layout of the real file: a "*" before each name, a blank line between the releases, and packs
+-- whose names hold the name of a build.
+local sums = current .. "sha256sum.txt"
+responses[sums] = table.concat({
+    string.rep("0", 64) .. " *php-8.3.15-Win32-vs16-x64.zip",
+    "",
+    string.rep("1", 64) .. " *php-8.4.2-Win32-vs17-x64.zip",
+    string.rep("2", 64) .. " *php-8.4.2-Win32-vs17-x86.zip",
+    string.rep("3", 64) .. " *php-8.4.2-nts-Win32-vs17-x64.zip",
+    string.rep("4", 64) .. " *php-debug-pack-8.4.2-Win32-vs17-x64.zip",
+    "",
+}, "\n")
 for _, major in ipairs({ 5, 7, 8 }) do
     responses["https://www.php.net/releases/index.php?json&max=10000&version=" .. major] = {}
 end
@@ -96,7 +108,41 @@ assert(not zts_ok and tostring(zts_err):find("not found", 1, true), tostring(zts
 -- NTS builds carry the rebuild number before "nts", as the release listing names them.
 assert(PLUGIN:PreInstall({ version = "8.2.35-nts" }).url == archives .. "php-8.2.35-1-nts-Win32-vs16-x64.zip")
 assert(PLUGIN:PreInstall({ version = "8.3" }).url == archives .. "php-8.3.15-Win32-vs16-x64.zip")
+-- A build in the current folder is checked by its line in sha256sum.txt: the 64 digits alone, since
+-- vfox compares the string it is given.
+assert(PLUGIN:PreInstall({ version = "latest" }).sha256 == string.rep("1", 64), "latest has the sha256 of its zip")
+assert(PLUGIN:PreInstall({ version = "8.4" }).sha256 == string.rep("1", 64), "a line has the sha256 of its zip")
+assert(PLUGIN:PreInstall({ version = "8.4.2-nts" }).sha256 == string.rep("3", 64), "NTS has its own sha256")
+-- The archive publishes no sha256, and its builds install without one. The file is not even fetched
+-- for them, and neither is it for the list.
+local published = responses[sums]
+responses[sums] = nil
+assert(PLUGIN:PreInstall({ version = "8.3" }).sha256 == nil, "an archived build has no sha256")
+assert(#PLUGIN:Available({}) == 7)
+-- A current build is never installed unchecked because its sha256 could not be read.
+local function refuses(expected)
+    local ok, err = pcall(PLUGIN.PreInstall, PLUGIN, { version = "8.4" })
+    assert(not ok and tostring(err):find(expected, 1, true), tostring(err))
+end
+refuses(sums)
+local no_line = "No sha256 for php-8.4.2-Win32-vs17-x64.zip in " .. sums
+responses[sums] = ""
+refuses(no_line)
+responses[sums] = string.rep("3", 64) .. " *php-8.4.2-nts-Win32-vs17-x64.zip\n"
+refuses(no_line)
+responses[sums] = string.rep("1", 63) .. " *php-8.4.2-Win32-vs17-x64.zip\n"
+refuses(no_line)
+-- Only the line of the build itself counts, not one whose name merely holds the same text.
+responses[sums] = string.rep("4", 64)
+    .. " *php-debug-pack-8.4.2-Win32-vs17-x64.zip\n"
+    .. string.rep("5", 64)
+    .. " *php-8.4.2-Win32-vs17-x64.zip.asc\n"
+refuses(no_line)
+responses[sums] = published:gsub("\n", "\r\n")
+assert(PLUGIN:PreInstall({ version = "8.4" }).sha256 == string.rep("1", 64), "CRLF line ends are read too")
+responses[sums] = published
 RUNTIME.archType = "386"
+assert(PLUGIN:PreInstall({ version = "8.4" }).sha256 == string.rep("2", 64), "x86 has its own sha256")
 assert(#PLUGIN:Available({}) == 1)
 RUNTIME.osType = "linux"
 list = PLUGIN:Available({})

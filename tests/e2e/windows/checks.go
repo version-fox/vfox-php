@@ -67,11 +67,51 @@ func checkUnknownVersion(s *session) {
 	}
 }
 
-// checkInstall installs the spec, and returns the output of the install. Windows
-// releases carry no checksum in PreInstall, so vfox has nothing to verify here.
+// sumsURL is where windows.php.net publishes the sha256 of its current builds. The archive has none.
+const sumsURL = "https://windows.php.net/downloads/releases/sha256sum.txt"
+
+// checkInstall installs the spec, checks that vfox verified the download, and returns
+// the output of the install.
 func checkInstall(s *session, spec string) string {
 	s.t.Helper()
-	return s.ok(fmt.Sprintf(`Set-Location '%s'; vfox install 'php@%s'`, workDir, spec))
+	out := s.ok(fmt.Sprintf(`Set-Location '%s'; vfox install 'php@%s'`, workDir, spec))
+	checkVerified(s, spec, out)
+	return out
+}
+
+// checkVerified checks that the install of the spec compared the zip with a sha256 that
+// windows.php.net publishes. PreInstall has one for the current builds only, so an archived
+// build installs without.
+func checkVerified(s *session, spec, out string) {
+	s.t.Helper()
+	sums := s.ok(fmt.Sprintf(`curl.exe -fsSL --retry 3 --retry-delay 5 --retry-all-errors '%s'`, sumsURL))
+	digest := common.VerifiedSHA256(out)
+	if digest == "" {
+		if publishesSHA256(sums, spec) {
+			s.t.Fatalf("php@%s: vfox did not verify the download with a sha256:\n%s", spec, out)
+		}
+		return
+	}
+	if !strings.Contains(sums, digest) {
+		s.t.Fatalf("php@%s: vfox verified the download with %s, which %s does not list", spec, digest, sumsURL)
+	}
+}
+
+// publishesSHA256 reports whether sums, the text of sha256sum.txt, lists an x64 build that the
+// spec selects. latest is always a current build. A rebuild has its number before or after
+// "-nts", as lib/releases.lua reads it: 8.5.12-1-nts and 8.5.12-nts-1.
+func publishesSHA256(sums, spec string) bool {
+	if spec == "latest" {
+		return true
+	}
+	version, nts := strings.CutSuffix(spec, "-nts")
+	pattern := `(?m) \*php-` + regexp.QuoteMeta(version) + `(\.[0-9]+)*`
+	if nts {
+		pattern += `(-[0-9]+-nts|-nts(-[0-9]+)?)`
+	} else {
+		pattern += `(-[0-9]+)?`
+	}
+	return regexp.MustCompile(pattern + `-Win32-[a-z0-9]+-x64\.zip\r?$`).MatchString(sums)
 }
 
 // vcRuntimeDLL is the Visual C++ v14 (2015-2026) runtime file that the x64 PHP builds load.
@@ -261,6 +301,7 @@ func checkNTS(s *session, version string) {
 	s.t.Helper()
 	// The project folder is made here: nothing in the image creates it.
 	out := s.ok(fmt.Sprintf(`New-Item -ItemType Directory -Force -Path '%s' | Out-Null; Set-Location '%s'; vfox install 'php@%s-nts'; vfox use -p 'php@%s-nts'`, ntsDir, ntsDir, version, version))
+	checkVerified(s, version+"-nts", out)
 	// The runtime is recorded by now, so this install must not run its installer again.
 	if strings.Contains(out, redistHelper) {
 		s.t.Fatalf("the -nts install ran %s again, although the runtime is recorded:\n%s", redistHelper, out)
