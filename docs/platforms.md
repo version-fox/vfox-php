@@ -33,7 +33,7 @@ Install them and run vfox install again. The packages are named for Debian and U
 
 `bison` and `re2c` are not checked. The release tarball ships the generated parser and scanner, so only a git checkout needs them. The platform requirements, for OpenSSL, readline, gettext and xsl, are checked only when `PHP_CONFIGURE_OPTIONS` is not set, because the platform options are used only then.
 
-An install path may hold a space, such as a `VFOX_HOME` under `/home/John Doe`. PHP's `make install` does not quote its paths, so PHP cannot be built or installed under such a path. The plugin therefore builds PHP in a directory without spaces, and the install path becomes a link to it. The build directory is `builds/<checksum>` under the first of these that is set and has no space: `$XDG_DATA_HOME/vfox-php`, then `~/.local/share/vfox-php`, then `/var/tmp/vfox-php-<uid>`. The checksum comes from the install path, so two `VFOX_HOME`s never share one. `vfox uninstall` removes the link, and the build directory with it. That needs vfox 0.4.0 or later, which passes the install path to the `PreUninstall` hook. Older vfox has no such hook, so remove the build directory by hand.
+An install path may hold a space or an apostrophe, such as a `VFOX_HOME` under `/home/John Doe` or `/home/O'Brien`. PHP's `make install` does not quote its paths, and an apostrophe breaks the `config.status` that `./configure` writes, so PHP cannot be built or installed under such a path. The plugin therefore builds PHP in a directory without spaces and apostrophes, and the install path becomes a link to it. The build directory is `builds/<checksum>` under the first of these that is set and has neither: `$XDG_DATA_HOME/vfox-php`, then `~/.local/share/vfox-php`, then `/var/tmp/vfox-php-<uid>`. The checksum comes from the install path, so two `VFOX_HOME`s never share one. `vfox uninstall` removes the link, and the build directory with it. That needs vfox 0.4.0 or later, which passes the install path to the `PreUninstall` hook. Older vfox has no such hook, so remove the build directory by hand.
 
 From PHP 7.4, JPEG and PNG support come from the system libgd (`libgd-dev`), because the build uses `--with-external-gd`. The E2E suite checks that gd reports JPEG support.
 
@@ -43,7 +43,7 @@ gmp and sodium are optional. The plugin enables each one when its library and it
 
 ## macOS
 
-As on Linux, an install path with a space is built in a directory without spaces; see [Linux](#linux). The build uses Homebrew. Without it, the build stops with `ERROR: Please install homebrew for OSX`. Install these formulae:
+As on Linux, an install path with a space or an apostrophe is built in a directory without them; see [Linux](#linux). The build uses Homebrew. Without it, the build stops with `ERROR: Please install homebrew for OSX`. Install these formulae:
 
 ```shell
 brew install autoconf automake bison freetype gd gettext icu4c krb5 libedit libiconv libjpeg libpng libxml2 libxslt libzip oniguruma openssl@3 pkg-config re2c zlib

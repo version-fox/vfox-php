@@ -37,7 +37,7 @@ The plugin could not run Composer's installer with the PHP that it had just inst
 
 ### `Failed to remove the PHP build behind <path>`
 
-`vfox uninstall` could not remove the build directory that the install path links to. The build directory is `builds/<checksum>` under the first of `$XDG_DATA_HOME/vfox-php`, `~/.local/share/vfox-php` and `/var/tmp/vfox-php-<uid>` that is set and has no space. Check the permissions of that directory, remove it by hand, and run the uninstall again. See [platforms](platforms.md#linux).
+`vfox uninstall` could not remove the build directory that the install path links to. The build directory is `builds/<checksum>` under the first of `$XDG_DATA_HOME/vfox-php`, `~/.local/share/vfox-php` and `/var/tmp/vfox-php-<uid>` that is set and has no space or apostrophe. Check the permissions of that directory, remove it by hand, and run the uninstall again. See [platforms](platforms.md#linux).
 
 ### `links to <target>, which is not a vfox-php build directory`
 

@@ -13,9 +13,9 @@
 -- limitations under the License.
 
 --- Called before vfox removes an install, while its link is still in place. On
---- Linux and macOS, an install path that holds a space is a link to a build
---- directory outside it. vfox removes only the link, so the build directory is
---- removed here. The install path is the main SDK's path: ctx.main.path.
+--- Linux and macOS, an install path that holds a space or an apostrophe is a
+--- link to a build directory outside it. vfox removes only the link, so the build
+--- directory is removed here. The install path is the main SDK's path: ctx.main.path.
 function PLUGIN:PreUninstall(ctx)
     if RUNTIME.osType == "windows" then
         return
