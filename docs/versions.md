@@ -73,7 +73,7 @@ vfox does not install the version for you: run `vfox install php@8.4` first. A `
 
 With `vfox config legacyVersionFile.strategy latest_installed`, a version that is not installed selects the newest installed plain build instead. This needs vfox 0.7.0 or later: older releases do not pass the strategy to the plugin. `latest_available` does the same as the default, `specified`: the plugin does not fetch the release list at the prompt. `vfox config legacyVersionFile.enable false` turns the version files off.
 
-mise reads the file through the plugin too, after `mise settings add idiomatic_version_file_enable_tools php`. The plugin hands it the version as written, and mise matches it against the PHP versions that it has installed.
+mise reads the file through the plugin too, once `idiomatic_version_file_enable_tools` lists the name that the plugin is installed under. Installed as `php`, in place of mise's own `php`, it needs `mise settings add idiomatic_version_file_enable_tools php`; installed as `vfox-php`, it needs `vfox-php` there. The plugin hands it the version as written, and mise matches it against the PHP versions that it has installed.
 
 ## Errors
 

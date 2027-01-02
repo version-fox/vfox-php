@@ -73,7 +73,7 @@ vfox 不会替你安装该版本：请先运行 `vfox install php@8.4`。同一�
 
 设置 `vfox config legacyVersionFile.strategy latest_installed` 后，文件所写的版本未安装时，会改选已安装的最新的不带后缀的构建。这需要 vfox 0.7.0 或更新版本：更早的版本不会把该策略传给插件。`latest_available` 与默认的 `specified` 相同：插件不会在显示提示符时获取发布列表。`vfox config legacyVersionFile.enable false` 会关闭版本文件的读取。
 
-运行 `mise settings add idiomatic_version_file_enable_tools php` 之后，mise 也会通过本插件读取该文件。插件把文件所写的版本原样交给 mise，由 mise 与它已安装的 PHP 版本匹配。
+`idiomatic_version_file_enable_tools` 中列出本插件的安装名称后，mise 也会通过本插件读取该文件。如果插件以 `php` 为名安装，取代 mise 自带的 `php`，请运行 `mise settings add idiomatic_version_file_enable_tools php`；如果以 `vfox-php` 为名安装，则要填 `vfox-php`。插件把文件所写的版本原样交给 mise，由 mise 与它已安装的 PHP 版本匹配。
 
 ## 错误
 
