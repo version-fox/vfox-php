@@ -37,7 +37,7 @@ Install them and run vfox install again. The packages are named for Debian and U
 
 从 PHP 7.4 起，JPEG 和 PNG 的支持来自系统的 libgd（`libgd-dev`），因为构建使用 `--with-external-gd`。E2E 套件会检查 gd 是否报告 JPEG 支持。
 
-PHP 7.4 之前的版本使用 PHP 自带的 gd。它支持 PNG，安装了 `libjpeg-dev` 时也支持 JPEG。没有这个包时，构建会输出 `jpeg not found, not including in installation`，然后继续。这些版本不包含 FreeType（`imagettftext`）：它们的 configure 用 `freetype-config` 查找 FreeType，而当前的发行版不再提供该程序。
+PHP 7.4 之前的版本使用 PHP 自带的 gd。它支持 PNG，安装了 JPEG 库及其头文件时也支持 JPEG。在 Debian 和 Ubuntu 上，它们随 `libgd-dev` 一起安装，而每次构建都需要这个包。在没有它们的系统上，构建会输出 `jpeg not found, not including in installation`，然后继续。这些版本不包含 FreeType（`imagettftext`）：它们的 configure 用 `freetype-config` 查找 FreeType，而当前的发行版不再提供该程序。
 
 gmp 和 sodium 是可选的。插件在对应的库和头文件都已安装时启用它：用 `ldconfig` 检查库，用编译器检查头文件，两者都要满足。缺少时，构建会打印 `gmp not found, not including in installation`（或 sodium 的那一行）并继续。上面列表中的 `libgmp-dev` 和 `libsodium-dev` 提供了这两者。PHP 7.2 之前没有 sodium 扩展，所以插件在那些版本上不会去找它。
 
