@@ -149,6 +149,9 @@ func TestPublishesSHA256(t *testing.T) {
 		"bb *php-8.4.29-nts-Win32-vs17-x64.zip",
 		"cc *php-8.4.29-Win32-vs17-x86.zip",
 		"dd *php-debug-pack-8.3.38-Win32-vs16-x64.zip",
+		"ee *php-8.5.14-1-Win32-vs17-x64.zip",
+		"ff *php-8.5.14-1-nts-Win32-vs17-x64.zip",
+		"00 *php-8.2.30-nts-2-Win32-vs16-x64.zip",
 	}, "\r\n")
 	for spec, want := range map[string]bool{
 		"latest":     true,
@@ -160,6 +163,13 @@ func TestPublishesSHA256(t *testing.T) {
 		"8.4.29-nts": true,
 		"8.4":        false,
 		"8.3":        false,
+		"8.5":        true,
+		"8.5.14":     true,
+		"8.5.14-nts": true,
+		"8.5-nts":    true,
+		"8.5.1":      false,
+		"8.2.30-nts": true,
+		"8.2.30":     false,
 	} {
 		if got := publishesSHA256(sums, spec); got != want {
 			t.Errorf("publishesSHA256(%q) = %t, want %t", spec, got, want)

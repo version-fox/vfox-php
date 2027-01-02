@@ -98,7 +98,8 @@ func checkVerified(s *session, spec, out string) {
 }
 
 // publishesSHA256 reports whether sums, the text of sha256sum.txt, lists an x64 build that the
-// spec selects. latest is always a current build.
+// spec selects. latest is always a current build. A rebuild has its number before or after
+// "-nts", as lib/releases.lua reads it: 8.5.12-1-nts and 8.5.12-nts-1.
 func publishesSHA256(sums, spec string) bool {
 	if spec == "latest" {
 		return true
@@ -106,7 +107,9 @@ func publishesSHA256(sums, spec string) bool {
 	version, nts := strings.CutSuffix(spec, "-nts")
 	pattern := `(?m) \*php-` + regexp.QuoteMeta(version) + `(\.[0-9]+)*`
 	if nts {
-		pattern += "-nts"
+		pattern += `(-[0-9]+-nts|-nts(-[0-9]+)?)`
+	} else {
+		pattern += `(-[0-9]+)?`
 	}
 	return regexp.MustCompile(pattern + `-Win32-[a-z0-9]+-x64\.zip\r?$`).MatchString(sums)
 }
