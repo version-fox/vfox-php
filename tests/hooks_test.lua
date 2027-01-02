@@ -132,6 +132,12 @@ responses[sums] = string.rep("3", 64) .. " *php-8.4.2-nts-Win32-vs17-x64.zip\n"
 refuses(no_line)
 responses[sums] = string.rep("1", 63) .. " *php-8.4.2-Win32-vs17-x64.zip\n"
 refuses(no_line)
+-- Only the line of the build itself counts, not one whose name merely holds the same text.
+responses[sums] = string.rep("4", 64)
+    .. " *php-debug-pack-8.4.2-Win32-vs17-x64.zip\n"
+    .. string.rep("5", 64)
+    .. " *php-8.4.2-Win32-vs17-x64.zip.asc\n"
+refuses(no_line)
 responses[sums] = published:gsub("\n", "\r\n")
 assert(PLUGIN:PreInstall({ version = "8.4" }).sha256 == string.rep("1", 64), "CRLF line ends are read too")
 responses[sums] = published
