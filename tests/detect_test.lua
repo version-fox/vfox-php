@@ -378,6 +378,31 @@ for _, data in ipairs({ [[D:\work\\md]], [[D:\work\.\md]], [[D:\work\x\..\md]], 
 end
 print("Windows mise aliases use the physical parent and preserve external links with the same basename")
 
+-- An alias on PATH is followed too when MISE_DATA_DIR spells the data folder
+-- another way. Otherwise it sorts before the release and is the one linked.
+do
+    local root, view = [[D:\work\md\installs\php]], [[D:\work\view\installs\php]]
+    local files, probes = {}, {}
+    for _, home in ipairs({ root .. [[\8]], root .. [[\8.3.26]], view .. [[\8]], view .. [[\8.3.26]] }) do
+        table.insert(files, home .. [[\php.exe]])
+        probes[home .. [[\php.exe]]] = php_8_3_26
+    end
+    scene({
+        os = "windows",
+        env = { MISE_DATA_DIR = [[D:\work\view]] },
+        dirs = { [view] = { "8", "8.3.26" } },
+        files = files,
+        probes = probes,
+        links = { [root .. [[\8]]] = root .. [[\8.3.26]], [view .. [[\8]]] = root .. [[\8.3.26]] },
+        realpaths = { [root] = root, [view] = root },
+        which = { root .. [[\8\php.exe]] },
+    })
+    list = detect.find_all()
+    expect_count(list, 1)
+    expect_found(list, "8.3.26-nts", root .. [[\8.3.26]], "on PATH")
+end
+print("a mise alias on PATH is followed when the data folder is spelled another way")
+
 -- A linked mise version can point outside the data directory. The alias itself
 -- must be kept, and a real directory named with a major/minor version must not
 -- be skipped either.
