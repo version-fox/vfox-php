@@ -700,7 +700,7 @@ assert(#missing == 0, "they are not needed when PHP_CONFIGURE_OPTIONS is set: " 
 print("Linux build dependencies are checked, and reported with their packages")
 
 -- The characters besides a space and an apostrophe that the shell or make reads as syntax.
-local SHELL_CHARACTERS = { "$", "`", '"', "(", ")", "&", ";", "#", "\\", "|", "<", ">", "=", "{" }
+local SHELL_CHARACTERS = { "$", "`", '"', "(", ")", "&", ";", "#", "\\", "|", "<", ">", "=", "{", "[", "[b]" }
 
 -- 9. The directory that PHP is built in for an install path with a space.
 fresh({ env = { HOME = "/home/user" } })
@@ -806,7 +806,7 @@ end
 print("an install path with a character of the shell is built outside it, and linked")
 
 -- PHP builds under these, so the install path is no link.
-for _, character in ipairs({ "*", "?", "[", "!", "%", ",", "@", "+", "~", "^", "é" }) do
+for _, character in ipairs({ "*", "?", "!", "%", ",", "@", "+", "~", "^", "é" }) do
     fresh()
     php_build.install("/home/user/a" .. character .. "b/sdks/php-8.5.12", "8.5.12", false)
     assert(next(H.links) == nil, character .. ": PHP is built in place")

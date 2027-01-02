@@ -61,9 +61,11 @@ end
 
 -- PHP cannot be built under a path with a space or another character that the shell or make
 -- reads as syntax: configure, config.status and the Makefile do not quote their paths.
--- Characters such as * ? [ ! % , @ + ~ ^ and letters that are not ASCII do build.
+-- make takes [b] for a file pattern, which does not match a folder named [b], and the shell
+-- expands {a,b}. A lone [ or { builds, but is not worth telling apart.
+-- Characters such as * ? ! % , @ + ~ ^ and letters that are not ASCII do build.
 local function breaks_build(path)
-    return string.find(path, "[%s'\"`$()&;#\\|<>={]") ~= nil
+    return string.find(path, "[%s'\"`$()&;#\\|<>={%[]") ~= nil
 end
 
 local function parent_of(path)
