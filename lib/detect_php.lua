@@ -152,24 +152,76 @@ local function php_exe(home)
     return exe
 end
 
+--- Reads a link's immediate target. On Windows, mise uses directory junctions.
+local function read_link(home)
+    if not is_windows() then
+        return read_lines("readlink " .. quote(home) .. " 2>/dev/null")[1]
+    end
+    -- Pass path bytes rather than interpolating a name into the PowerShell
+    -- command (which is itself parsed by cmd.exe). This preserves punctuation
+    -- and Unicode without relying on either shell's quoting or code page.
+    local bytes = {}
+    for index = 1, #home do
+        table.insert(bytes, tostring(home:byte(index)))
+    end
+    local command = 'powershell.exe -NoLogo -NoProfile -NonInteractive -Command "'
+        .. "[Console]::OutputEncoding = [Text.UTF8Encoding]::new(); "
+        .. "$path = [Text.Encoding]::UTF8.GetString([byte[]]("
+        .. table.concat(bytes, ",")
+        .. ")); $item = Get-Item -LiteralPath $path -ErrorAction SilentlyContinue; "
+        .. "if ($item.LinkType -in 'Junction', 'SymbolicLink') { $item.Target | Select-Object -First 1 }"
+        .. '" 2>nul'
+    return read_lines(command)[1]
+end
+
+--- Compare a Windows mise directory with a junction target's parent. PHP's
+--- realpath can resolve a junction in the mise data directory itself, which
+--- merely cleaning separators and dots cannot do.
+local function same_directory(left, right, home)
+    if normalize(left) == normalize(right) then
+        return true
+    end
+    if not is_windows() then
+        return false
+    end
+    -- Pass the path bytes as hex, not shell or PHP syntax. Use the candidate's
+    -- own PHP with no ini; if either directory cannot be resolved, keep the link.
+    local function path_arg(path)
+        local hex = path:gsub(".", function(c)
+            return string.format("%02x", c:byte())
+        end)
+        return "realpath(hex2bin('" .. hex .. "'))"
+    end
+    local code = "$a="
+        .. path_arg(left)
+        .. ";$b="
+        .. path_arg(right)
+        .. ";if ($a!==false && $b!==false) echo $a,PHP_EOL,$b;"
+    local command = '""' .. detect.join(home, "php.exe") .. '" -n -r "' .. code .. '" 2>nul"'
+    local paths = read_lines(command)
+    -- PHP may return different casing on a case-insensitive filesystem.
+    return #paths == 2 and normalize(paths[1]) == normalize(paths[2])
+end
+
 --- Follows a link to another folder of the same directory, such as mise's 8, 8.3 and
 --- latest, which mise moves to the newest version. A home that is no such link is
---- returned as it is: Homebrew's opt links, which lead out of opt, are the paths to
---- keep. Windows is left out, as it has no readlink.
+--- returned as it is: Homebrew's opt links and externally linked mise versions
+--- lead out of their directory and must be kept.
 local function resolve_alias(home)
-    if is_windows() then
-        return home
-    end
     local dir = parent(home)
     -- An alias may lead to another alias. The limit ends a loop of links.
     for _ = 1, 8 do
-        local target = read_lines("readlink " .. quote(home) .. " 2>/dev/null")[1]
+        local target = read_link(home)
         if target == nil then
             return home
         end
+        if is_windows() then
+            target = target:gsub("\\", "/")
+        end
         target = target:gsub("/+$", ""):gsub("^%./+", "")
         local is_name = target ~= "" and target ~= "." and target ~= ".." and not target:find("/", 1, true)
-        if not is_name and (target:sub(1, 1) ~= "/" or parent(target) ~= dir) then
+        local absolute = target:sub(1, 1) == "/" or (is_windows() and target:match("^%a:/") ~= nil)
+        if not is_name and (not absolute or not same_directory(parent(target), dir, home)) then
             return home
         end
         home = detect.join(dir, basename(target))
@@ -311,13 +363,42 @@ local function on_path()
     return homes
 end
 
+--- The directory containing mise's PHP versions. An explicit data directory
+--- replaces the platform default, including when it is on another drive.
+local function mise_installs()
+    local data = os.getenv("MISE_DATA_DIR")
+    if not data or data == "" then
+        if is_windows() then
+            local appdata = os.getenv("LOCALAPPDATA")
+            if not appdata or appdata == "" then
+                return nil
+            end
+            data = detect.join(appdata, "mise")
+        else
+            local home = home_dir()
+            if home == "" then
+                return nil
+            end
+            data = detect.join(home, ".local/share/mise")
+        end
+    elseif data == "~" or data:sub(1, 2) == "~/" or (is_windows() and data:sub(1, 2) == "~\\") then
+        local home = is_windows() and os.getenv("USERPROFILE") or home_dir()
+        if not home or home == "" then
+            return nil
+        end
+        local rest = data:sub(3)
+        data = rest == "" and home or detect.join(home, rest)
+    end
+    return detect.join(detect.join(data, "installs"), "php")
+end
+
 --- The places where PHP installs are kept. The mode says what a place holds:
 ---   home      a PHP install itself;
 ---   children  PHP installs, one per child folder;
 ---   php       a folder of programs, of which the children named php are installs;
 ---   brew      Homebrew's opt folder, of which php and php@X.Y are installs;
 ---   deep      a tool cache laid out as <php>/<version>/<arch>.
-local function candidate_roots()
+local function candidate_roots(mise)
     local home = home_dir()
     local roots = {}
     local function add(path, note, mode)
@@ -331,6 +412,7 @@ local function candidate_roots()
         local programfiles = os.getenv("ProgramFiles") or "C:\\Program Files"
         local programfiles_x86 = os.getenv("ProgramFiles(x86)")
         local programdata = os.getenv("ProgramData") or "C:\\ProgramData"
+        add(mise, "installed by mise", "children")
         add(detect.join(detect.join(userprofile, "scoop"), "apps\\php"), "installed by Scoop", "children")
         add("C:\\xampp\\php", "installed by XAMPP", "home")
         add("C:\\laragon\\bin\\php", "installed by Laragon", "children")
@@ -361,9 +443,9 @@ local function candidate_roots()
     if home ~= "" then
         add(detect.join(home, ".linuxbrew/opt"), "installed by Homebrew", "brew")
         add(detect.join(home, ".asdf/installs/php"), "installed by asdf", "children")
-        add(detect.join(home, ".local/share/mise/installs/php"), "installed by mise", "children")
         add(detect.join(home, ".phpenv/versions"), "installed by phpenv", "children")
     end
+    add(mise, "installed by mise", "children")
     if RUNTIME and RUNTIME.osType == "darwin" then
         add("/Applications/MAMP/bin/php", "installed by MAMP", "children")
     end
@@ -375,6 +457,7 @@ end
 --- as vfox links the first and skips the rest.
 function detect.find_all()
     local found, seen = {}, {}
+    local mise = mise_installs()
 
     local function consider(home, note)
         if home == "" or seen[home] or is_vfox_managed(home) or is_shared(home) then
@@ -384,7 +467,20 @@ function detect.find_all()
         if php_exe(home) == nil then
             return
         end
-        local path = resolve_alias(home)
+        local path = home
+        -- On Windows inspect mise's moving version aliases, but leave other
+        -- install locations and full release names alone.
+        local name = basename(home):lower()
+        if
+            not is_windows()
+            or (
+                mise
+                and (name == "latest" or name:match("^%d+$") or name:match("^%d+%.%d+$"))
+                and same_directory(parent(home), mise, home)
+            )
+        then
+            path = resolve_alias(home)
+        end
         if path ~= home and seen[path] then
             return
         end
@@ -395,7 +491,7 @@ function detect.find_all()
         end
     end
 
-    for _, root in ipairs(candidate_roots()) do
+    for _, root in ipairs(candidate_roots(mise)) do
         if root.mode == "home" then
             consider(root.path, root.note)
         elseif root.mode == "deep" then
